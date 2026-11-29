@@ -1,5 +1,6 @@
 import './ui/styles.css';
 import { createMicSession, type MicStatus } from './audio/micSession.ts';
+import { createWakeLockManager } from './audio/wakeLock.ts';
 import {
   DEFAULT_CONFIG,
   createPaceEstimator,
@@ -8,6 +9,7 @@ import {
   type PaceSample,
   type PaceZone,
 } from './engine/index.ts';
+import { HINT_MESSAGES, createHintEngine, type HintKind } from './ui/hints.ts';
 import { createScreen } from './ui/screen.ts';
 import { createZoneAnnouncer, type UiState } from './ui/state.ts';
 
@@ -18,9 +20,14 @@ if (appRoot) {
   const paceEstimator = createPaceEstimator();
   const zoneClassifier = createZoneClassifier();
   const announcer = createZoneAnnouncer(DEFAULT_CONFIG.zones.minDwellMs);
+  const hintEngine = createHintEngine();
   const micSession = createMicSession();
+  const wakeLock = createWakeLockManager();
 
-  let isActive = false;
+  let isListening = false;
+  let isRequesting = false;
+  let firstFrameTimeMs: number | null = null;
+  let lastHint: HintKind | null = null;
 
   let debugEl: HTMLPreElement | null = null;
   let debugLastSample: PaceSample | null = null;
@@ -44,12 +51,14 @@ if (appRoot) {
   if (import.meta.env.DEV) {
     debugEl = document.createElement('pre');
     debugEl.style.position = 'fixed';
-    debugEl.style.bottom = '8px';
-    debugEl.style.left = '8px';
+    debugEl.style.top = '44px';
+    debugEl.style.left = '20px';
     debugEl.style.margin = '0';
-    debugEl.style.padding = '6px 8px';
-    debugEl.style.fontSize = '12px';
-    debugEl.style.lineHeight = '1.35';
+    debugEl.style.padding = '4px 6px';
+    debugEl.style.fontSize = '11px';
+    debugEl.style.lineHeight = '1.3';
+    debugEl.style.maxWidth = 'calc(100vw - 16px)';
+    debugEl.style.whiteSpace = 'pre-wrap';
     debugEl.style.background = 'rgba(0, 0, 0, 0.72)';
     debugEl.style.color = '#e2e8f0';
     debugEl.style.borderRadius = '4px';
@@ -63,21 +72,66 @@ if (appRoot) {
         state: UiState;
         running: boolean;
         intensity: number;
+        hint: string | null;
         error: string | null;
       }
     > = {
-      '1': { state: 'idle', running: false, intensity: 0, error: null },
-      '2': { state: 'requesting', running: true, intensity: 0, error: null },
-      '3': { state: 'calibrating', running: true, intensity: 0, error: null },
-      '4': { state: 'calm', running: true, intensity: 0, error: null },
-      '5': { state: 'brisk', running: true, intensity: 0.5, error: null },
-      '6': { state: 'rushed', running: true, intensity: 1, error: null },
+      '1': {
+        state: 'idle',
+        running: false,
+        intensity: 0,
+        hint: null,
+        error: null,
+      },
+      '2': {
+        state: 'requesting',
+        running: true,
+        intensity: 0,
+        hint: null,
+        error: null,
+      },
+      '3': {
+        state: 'calibrating',
+        running: true,
+        intensity: 0,
+        hint: null,
+        error: null,
+      },
+      '4': {
+        state: 'calm',
+        running: true,
+        intensity: 0,
+        hint: null,
+        error: null,
+      },
+      '5': {
+        state: 'brisk',
+        running: true,
+        intensity: 0.5,
+        hint: null,
+        error: null,
+      },
+      '6': {
+        state: 'rushed',
+        running: true,
+        intensity: 1,
+        hint: null,
+        error: null,
+      },
       '7': {
         state: 'idle',
         running: false,
         intensity: 0,
+        hint: null,
         error:
           'Microphone permission denied. Allow mic access in browser/site settings, then tap to try again.',
+      },
+      '8': {
+        state: 'calibrating',
+        running: true,
+        intensity: 0,
+        hint: HINT_MESSAGES['cant-hear-you'],
+        error: null,
       },
     };
 
@@ -92,10 +146,12 @@ if (appRoot) {
       if (debugEl) {
         debugEl.style.display = 'none';
       }
-      isActive = preset.running;
+      isListening = preset.running;
+      isRequesting = false;
       screen.setRunning(preset.running);
       screen.setState(preset.state);
       screen.setIntensity(preset.intensity);
+      screen.setHint(preset.hint);
       screen.setError(preset.error);
     });
   }
@@ -108,7 +164,27 @@ if (appRoot) {
     screen.setState(zone);
     screen.setIntensity(intensity);
 
-    const announcement = announcer.update(zone, isActive, timeMs);
+    if (firstFrameTimeMs === null) {
+      firstFrameTimeMs = timeMs;
+    }
+    const diag = paceEstimator.getDiagnostics();
+    const hint = hintEngine.update({
+      listeningMs: Math.max(0, timeMs - firstFrameTimeMs),
+      isVoiced: sample.isVoiced,
+      noiseFloor: diag.noiseFloor,
+      voicedRatio: sample.voicedRatio,
+      signalLevel: energy,
+    });
+
+    if (hint !== lastHint) {
+      lastHint = hint;
+      screen.setHint(hint ? HINT_MESSAGES[hint] : null);
+      if (hint) {
+        screen.announce(HINT_MESSAGES[hint]);
+      }
+    }
+
+    const announcement = announcer.update(zone, isListening, timeMs);
     if (announcement) {
       screen.announce(announcement);
     }
@@ -130,28 +206,42 @@ if (appRoot) {
 
   micSession.onStatus((status: MicStatus) => {
     if (status === 'requesting') {
-      isActive = true;
+      isRequesting = true;
+      isListening = false;
       screen.setError(null);
+      screen.setHint(null);
       screen.setRunning(true);
       screen.setState('requesting');
       screen.setIntensity(0);
     } else if (status === 'listening') {
-      isActive = true;
+      isRequesting = false;
+      isListening = true;
+      firstFrameTimeMs = null;
+      lastHint = null;
+      hintEngine.reset();
       screen.setError(null);
+      screen.setHint(null);
       screen.setRunning(true);
       screen.setState('calibrating');
       screen.setIntensity(0);
+      void wakeLock.acquire();
       if (import.meta.env.DEV && debugEl) {
         debugEl.style.display = 'block';
         debugLastZone = 'calibrating';
         renderDevDebug();
       }
     } else if (status === 'idle' || status === 'stopped') {
-      isActive = false;
+      isRequesting = false;
+      isListening = false;
+      firstFrameTimeMs = null;
+      lastHint = null;
       announcer.reset();
+      hintEngine.reset();
       screen.setRunning(false);
       screen.setState('idle');
       screen.setIntensity(0);
+      screen.setHint(null);
+      void wakeLock.release();
       if (import.meta.env.DEV) {
         debugLastZone = 'idle';
         debugFps = 0;
@@ -161,12 +251,18 @@ if (appRoot) {
         }
       }
     } else {
-      isActive = false;
+      isRequesting = false;
+      isListening = false;
+      firstFrameTimeMs = null;
+      lastHint = null;
       announcer.reset();
+      hintEngine.reset();
       screen.setRunning(false);
       screen.setState('idle');
       screen.setIntensity(0);
+      screen.setHint(null);
       screen.setError(status.error.message);
+      void wakeLock.release();
       if (import.meta.env.DEV) {
         debugLastZone = 'idle';
         debugFps = 0;
@@ -179,13 +275,19 @@ if (appRoot) {
   });
 
   screen.onToggle(() => {
-    if (isActive) {
+    if (isRequesting) {
+      return;
+    }
+    if (isListening) {
       void micSession.stop();
       return;
     }
     paceEstimator.reset();
     zoneClassifier.reset();
     announcer.reset();
+    hintEngine.reset();
+    firstFrameTimeMs = null;
+    lastHint = null;
     if (import.meta.env.DEV) {
       debugLastSample = null;
       debugLastTimeMs = null;
@@ -195,8 +297,12 @@ if (appRoot) {
   });
 
   document.addEventListener('visibilitychange', () => {
-    if (!document.hidden && import.meta.env.DEV) {
-      debugLastTimeMs = null;
+    if (!document.hidden) {
+      void micSession.resumeIfNeeded();
+      void wakeLock.onVisibilityChange(true, isListening);
+      if (import.meta.env.DEV) {
+        debugLastTimeMs = null;
+      }
     }
   });
 }

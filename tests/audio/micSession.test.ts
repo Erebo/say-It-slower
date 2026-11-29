@@ -324,4 +324,166 @@ describe('createMicSession', () => {
       expect(fn).toHaveBeenCalledTimes(1);
     }
   });
+
+  it('reports unsupported when AudioWorklet fails to load and recovers on retry', async () => {
+    const env = createMockAudioEnv();
+    let failAddModule = true;
+    const origCreateCtx = env.deps.createAudioContext!;
+    env.deps.createAudioContext = () => {
+      const ctx = origCreateCtx();
+      return {
+        ...ctx,
+        audioWorklet: {
+          addModule: vi.fn(async () => {
+            if (failAddModule) {
+              throw new Error('Worklet load failed');
+            }
+          }),
+        },
+      };
+    };
+
+    const session = createMicSession(env.deps);
+    const statuses: MicStatus[] = [];
+    session.onStatus((s) => statuses.push(s));
+
+    await session.start();
+    const errStatus = statuses[statuses.length - 1];
+    expect(typeof errStatus === 'object' && errStatus.error.kind).toBe(
+      'unsupported',
+    );
+    expect(env.ctx.close).toHaveBeenCalledTimes(1);
+
+    // Retrying without page reload succeeds once worklet loads
+    failAddModule = false;
+    await session.start();
+    expect(statuses[statuses.length - 1]).toBe('listening');
+    await session.stop();
+  });
+
+  it('stops cleanly with denied when permission is revoked mid-session', async () => {
+    const env = createMockAudioEnv();
+    let permState: PermissionState = 'granted';
+    const permListeners = new Set<() => void>();
+    env.deps.queryPermission = async () => ({
+      get state() {
+        return permState;
+      },
+      addEventListener: (_t, cb) => permListeners.add(cb),
+      removeEventListener: (_t, cb) => permListeners.delete(cb),
+    });
+
+    const session = createMicSession(env.deps);
+    const statuses: MicStatus[] = [];
+    session.onStatus((s) => statuses.push(s));
+
+    await session.start();
+    expect(statuses[statuses.length - 1]).toBe('listening');
+
+    permState = 'denied';
+    permListeners.forEach((cb) => cb());
+    await new Promise((r) => setTimeout(r, 0));
+
+    const last = statuses[statuses.length - 1];
+    expect(typeof last === 'object' && last.error.kind).toBe('denied');
+    expect(env.trackStop).toHaveBeenCalledTimes(1);
+    expect(permListeners.size).toBe(0);
+  });
+
+  it('attempts resume once on resumeIfNeeded and reports interrupted if still suspended', async () => {
+    const env = createMockAudioEnv();
+    const session = createMicSession(env.deps);
+    const statuses: MicStatus[] = [];
+    session.onStatus((s) => statuses.push(s));
+
+    await session.start();
+    env.ctx.state = 'suspended';
+    env.ctx.resume = vi.fn(async () => {
+      // Remains suspended
+    });
+
+    await session.resumeIfNeeded();
+    expect(env.ctx.resume).toHaveBeenCalledTimes(1);
+    const last = statuses[statuses.length - 1];
+    expect(typeof last === 'object' && last.error.kind).toBe('interrupted');
+  });
+
+  it('does not leak contexts, tracks, or listeners across 20 start/stop cycles', async () => {
+    let contextsCreated = 0;
+    let contextsClosed = 0;
+    let tracksStopped = 0;
+    let activeTrackListeners = 0;
+    let activeCtxListeners = 0;
+
+    const deps: MicSessionDeps = {
+      isSecureContext: () => true,
+      workletUrl: '/energy.worklet.js',
+      getUserMedia: async () => {
+        const track = {
+          stop: () => {
+            tracksStopped++;
+          },
+          addEventListener: () => {
+            activeTrackListeners++;
+          },
+          removeEventListener: () => {
+            activeTrackListeners--;
+          },
+        };
+        return { getTracks: () => [track] } as unknown as MediaStream;
+      },
+      createAudioContext: () => {
+        contextsCreated++;
+        const ctx: AudioContextLike & { state: AudioContextState } = {
+          state: 'running',
+          destination: {} as AudioDestinationNode,
+          audioWorklet: { addModule: async () => {} },
+          resume: async () => {},
+          close: async () => {
+            contextsClosed++;
+            ctx.state = 'closed';
+          },
+          createMediaStreamSource: () => ({
+            connect: () => {},
+            disconnect: () => {},
+          }),
+          createBiquadFilter: () => ({
+            type: 'lowpass',
+            frequency: { value: 0 },
+            connect: () => {},
+            disconnect: () => {},
+          }),
+          createGain: () => ({
+            gain: { value: 1 },
+            connect: () => {},
+            disconnect: () => {},
+          }),
+          addEventListener: () => {
+            activeCtxListeners++;
+          },
+          removeEventListener: () => {
+            activeCtxListeners--;
+          },
+        };
+        return ctx;
+      },
+      createWorkletNode: () => ({
+        connect: () => {},
+        disconnect: () => {},
+        port: { onmessage: null },
+      }),
+    };
+
+    const session = createMicSession(deps);
+    for (let i = 0; i < 20; i++) {
+      await session.start();
+      await session.stop();
+    }
+
+    expect(contextsCreated).toBe(20);
+    expect(contextsClosed).toBe(20);
+    expect(tracksStopped).toBe(20);
+    expect(activeTrackListeners).toBe(0);
+    expect(activeCtxListeners).toBe(0);
+  });
 });

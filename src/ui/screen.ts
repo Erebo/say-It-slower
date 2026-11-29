@@ -3,6 +3,7 @@ import { getUiCopy, type UiState } from './state.ts';
 export interface ScreenController {
   setState(state: UiState): void;
   setIntensity(intensity: number): void;
+  setHint(message: string | null): void;
   setError(message: string | null): void;
   setRunning(running: boolean): void;
   announce(message: string): void;
@@ -70,10 +71,19 @@ export function createScreen(root: HTMLElement): ScreenController {
 
   ringBtn.append(visual, content);
 
+  const feedbackWrap = document.createElement('div');
+  feedbackWrap.className = 'feedback-slot';
+
+  const hintEl = document.createElement('p');
+  hintEl.id = 'hint-text';
+  hintEl.className = 'hint-text';
+
   const errorEl = document.createElement('p');
   errorEl.id = 'error-text';
   errorEl.className = 'error-text';
   errorEl.setAttribute('role', 'alert');
+
+  feedbackWrap.append(hintEl, errorEl);
 
   const liveEl = document.createElement('p');
   liveEl.id = 'live-announcer';
@@ -81,7 +91,7 @@ export function createScreen(root: HTMLElement): ScreenController {
   liveEl.setAttribute('aria-live', 'polite');
   liveEl.setAttribute('aria-atomic', 'true');
 
-  centerWrap.append(ringBtn, errorEl, liveEl);
+  centerWrap.append(ringBtn, feedbackWrap, liveEl);
 
   const footer = document.createElement('footer');
   footer.className = 'footer';
@@ -98,6 +108,7 @@ export function createScreen(root: HTMLElement): ScreenController {
   let pendingState: UiState = 'idle';
   let pendingRunning = false;
   let pendingIntensity = '0.000';
+  let pendingHint = '';
   let pendingError = '';
   let pendingAnnouncement = '';
 
@@ -108,10 +119,18 @@ export function createScreen(root: HTMLElement): ScreenController {
   let appliedSubtitle: string | null = null;
   let appliedAriaLabel: string | null = null;
   let appliedPressed: string | null = null;
+  let appliedHint: string | null = null;
   let appliedError: string | null = null;
   let appliedAnnouncement = '';
 
   let rafId: number | null = null;
+
+  // Prevent held Enter/Space key-repeat from toggling rapidly
+  ringBtn.addEventListener('keydown', (event) => {
+    if (event.repeat && (event.key === 'Enter' || event.key === ' ')) {
+      event.preventDefault();
+    }
+  });
 
   function flush(): void {
     rafId = null;
@@ -152,6 +171,11 @@ export function createScreen(root: HTMLElement): ScreenController {
       appliedPressed = pressedStr;
     }
 
+    if (pendingHint !== appliedHint) {
+      hintEl.textContent = pendingHint;
+      appliedHint = pendingHint;
+    }
+
     if (pendingError !== appliedError) {
       errorEl.textContent = pendingError;
       appliedError = pendingError;
@@ -182,6 +206,10 @@ export function createScreen(root: HTMLElement): ScreenController {
         ? Math.max(0, Math.min(1, intensity))
         : 0;
       pendingIntensity = clamped.toFixed(3);
+      scheduleFlush();
+    },
+    setHint(message: string | null): void {
+      pendingHint = message ?? '';
       scheduleFlush();
     },
     setError(message: string | null): void {

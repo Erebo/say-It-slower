@@ -70,6 +70,12 @@ export interface AudioContextLike {
   removeEventListener(type: string, listener: () => void): void;
 }
 
+export interface PermissionStatusLike {
+  readonly state: PermissionState;
+  addEventListener(type: 'change', listener: () => void): void;
+  removeEventListener(type: 'change', listener: () => void): void;
+}
+
 export interface MicSessionDeps {
   isSecureContext?: () => boolean;
   getUserMedia?: (constraints: MediaStreamConstraints) => Promise<MediaStream>;
@@ -78,6 +84,7 @@ export interface MicSessionDeps {
     ctx: AudioContextLike,
     processorName: string,
   ) => AudioWorkletNodeLike;
+  queryPermission?: () => Promise<PermissionStatusLike | null>;
   workletUrl?: string;
   constraints?: MediaTrackConstraints;
 }
@@ -85,6 +92,7 @@ export interface MicSessionDeps {
 export interface MicSession {
   start(): Promise<void>;
   stop(): Promise<void>;
+  resumeIfNeeded(): Promise<void>;
   onFrame(cb: FrameCallback): () => void;
   onStatus(cb: StatusCallback): () => void;
 }
@@ -165,6 +173,25 @@ export function createMicSession(deps?: MicSessionDeps): MicSession {
             ) as unknown as AudioWorkletNodeLike
         : undefined;
 
+  const queryPermissionFn =
+    deps && 'queryPermission' in deps
+      ? deps.queryPermission
+      : async (): Promise<PermissionStatusLike | null> => {
+          try {
+            if (
+              typeof navigator !== 'undefined' &&
+              navigator.permissions?.query
+            ) {
+              return (await navigator.permissions.query({
+                name: 'microphone' as PermissionName,
+              })) as unknown as PermissionStatusLike;
+            }
+          } catch {
+            // Microphone permission query is unsupported in some browsers
+          }
+          return null;
+        };
+
   const workletUrl = deps?.workletUrl ?? energyWorkletUrl;
   const constraints = deps?.constraints ?? MIC_AUDIO_CONSTRAINTS;
 
@@ -189,6 +216,7 @@ export function createMicSession(deps?: MicSessionDeps): MicSession {
   }
 
   async function releaseResources(): Promise<void> {
+    retryingResume = false;
     const fns = cleanupFns;
     cleanupFns = [];
     for (const fn of fns) {
@@ -295,19 +323,32 @@ export function createMicSession(deps?: MicSessionDeps): MicSession {
         }
         activeStream = stream;
 
-        await ctx.audioWorklet.addModule(workletUrl);
-        if (token !== sessionToken) {
-          await releaseResources();
-          return;
-        }
+        let worklet: AudioWorkletNodeLike;
+        try {
+          await ctx.audioWorklet.addModule(workletUrl);
+          if (token !== sessionToken) {
+            await releaseResources();
+            return;
+          }
 
-        if (ctx.state === 'suspended') {
-          await ctx.resume();
-        }
-        if (token !== sessionToken) {
-          await releaseResources();
+          if (ctx.state === 'suspended') {
+            await ctx.resume();
+          }
+          if (token !== sessionToken) {
+            await releaseResources();
+            return;
+          }
+
+          worklet = createWorkletFn(ctx, ENERGY_PROCESSOR_NAME);
+        } catch {
+          if (token !== sessionToken) {
+            await releaseResources();
+            return;
+          }
+          await failSession('unsupported');
           return;
         }
+        activeWorklet = worklet;
 
         const source = ctx.createMediaStreamSource(stream);
         const highpass = ctx.createBiquadFilter();
@@ -317,9 +358,6 @@ export function createMicSession(deps?: MicSessionDeps): MicSession {
         const lowpass = ctx.createBiquadFilter();
         lowpass.type = 'lowpass';
         lowpass.frequency.value = 3000;
-
-        const worklet = createWorkletFn(ctx, ENERGY_PROCESSOR_NAME);
-        activeWorklet = worklet;
 
         const zeroGain = ctx.createGain();
         zeroGain.gain.value = 0;
@@ -399,6 +437,36 @@ export function createMicSession(deps?: MicSessionDeps): MicSession {
           ctx?.removeEventListener('statechange', onStateChange),
         );
 
+        if (queryPermissionFn) {
+          try {
+            const permStatus = await queryPermissionFn();
+            if (token !== sessionToken) {
+              await releaseResources();
+              return;
+            }
+            if (permStatus) {
+              if (permStatus.state === 'denied') {
+                await failSession('denied');
+                return;
+              }
+              const onPermChange = () => {
+                if (token !== sessionToken || currentStatus !== 'listening') {
+                  return;
+                }
+                if (permStatus.state === 'denied') {
+                  void failSession('denied');
+                }
+              };
+              permStatus.addEventListener('change', onPermChange);
+              cleanupFns.push(() =>
+                permStatus.removeEventListener('change', onPermChange),
+              );
+            }
+          } catch {
+            // Ignore permission-query errors on unsupported browsers
+          }
+        }
+
         emitStatus('listening');
       } catch (err) {
         if (token !== sessionToken) {
@@ -430,9 +498,41 @@ export function createMicSession(deps?: MicSessionDeps): MicSession {
     }
   }
 
+  async function resumeIfNeeded(): Promise<void> {
+    if (currentStatus !== 'listening' || !activeCtx) {
+      return;
+    }
+    const state = activeCtx.state as string;
+    if (state !== 'suspended' && state !== 'interrupted') {
+      return;
+    }
+    if (retryingResume) {
+      return;
+    }
+    const token = sessionToken;
+    retryingResume = true;
+    try {
+      await activeCtx.resume();
+      if (
+        token === sessionToken &&
+        currentStatus === 'listening' &&
+        (activeCtx?.state as string) !== 'running'
+      ) {
+        await failSession('interrupted');
+      }
+    } catch {
+      if (token === sessionToken && currentStatus === 'listening') {
+        await failSession('interrupted');
+      }
+    } finally {
+      retryingResume = false;
+    }
+  }
+
   return {
     start,
     stop,
+    resumeIfNeeded,
     onFrame(cb: FrameCallback): () => void {
       frameListeners.add(cb);
       return () => {

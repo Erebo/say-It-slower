@@ -72,8 +72,8 @@ body {
   position: relative;
   width: min(78vmin, 66dvh, 520px);
   height: min(78vmin, 66dvh, 520px);
-  min-width: 200px;
-  min-height: 200px;
+  min-width: 120px;
+  min-height: 120px;
   padding: 0;
   border: 0;
   border-radius: 50%;
@@ -234,14 +234,30 @@ body {
   text-wrap: balance;
 }
 
-.error-text {
-  margin: 0;
+.feedback-slot {
   min-height: 1.4em;
   max-width: 34ch;
   text-align: center;
+}
+
+.hint-text,
+.error-text {
+  margin: 0;
   font-size: clamp(0.875rem, 2.2vw, 0.95rem);
   line-height: 1.4;
+}
+
+.hint-text {
+  color: var(--text-secondary);
+}
+
+.error-text {
   color: var(--ring-rushed);
+}
+
+.hint-text:empty,
+.error-text:empty {
+  display: none;
 }
 
 .footer {
