@@ -1,19 +1,19 @@
 # Audit Report (v1.0)
 
 Date: 2026-11-29  
-Audited build: `npm run build` served via `npm run preview` (`http://localhost:4173/` and `http://localhost:4174/`).
+Audited build: `npm run build` served via `npm run preview` (`http://localhost:4176/` and `http://localhost:4174/`).
 
 ## 1. Lighthouse Mobile Audit (Throttled)
 
 Full reports saved to `docs/lighthouse/report.report.html` and `docs/lighthouse/report.report.json`.
 
-| Category / Metric   |           Score / Value | Notes                                                                      |
-| ------------------- | ----------------------: | -------------------------------------------------------------------------- |
-| Performance         |                 **100** | `FCP: 0.8 s`, `LCP: 0.8 s`, `CLS: 0`, `TBT: 90 ms`, `Speed Index: 0.8 s`   |
-| Accessibility       |                 **100** | All accessibility audits passed                                            |
-| Best Practices      |                 **100** | `csp-xss` passed                                                           |
-| SEO                 |                  **91** | `robots.txt` not present (returns SPA fallback on preview server)          |
-| Total transfer size | **31 KiB** (`31,378 B`) | 5 requests (`index.html`, JS, CSS, `manifest.webmanifest`, `icon-192.png`) |
+| Category / Metric   |           Score / Value | Notes                                                                                                        |
+| ------------------- | ----------------------: | ------------------------------------------------------------------------------------------------------------ |
+| Performance         |                 **100** | `FCP: 0.8 s`, `LCP: 0.8 s`, `CLS: 0`, `TBT: 80 ms`, `Speed Index: 0.8 s`                                     |
+| Accessibility       |                 **100** | All accessibility audits passed                                                                              |
+| Best Practices      |                 **100** | `csp-xss` passed                                                                                             |
+| SEO                 |                  **91** | `robots-txt` fails because Lighthouse's `robots.txt` fetch is blocked by our `connect-src 'none'` CSP policy |
+| Total transfer size | **31 KiB** (`31,443 B`) | 5 requests (`index.html`, JS, CSS, `manifest.webmanifest`, `icon-192.png`)                                   |
 
 ## 2. WCAG Contrast Audit (`scripts/contrast.ts`)
 
@@ -41,18 +41,18 @@ Measured against background center (`#0d1117`) and outer edge (`#07090d`):
 
 | File                                                      |        Raw Size |                    Gzipped Size |
 | --------------------------------------------------------- | --------------: | ------------------------------: |
-| `dist/index.html`                                         |       `1,334 B` |                         `701 B` |
+| `dist/index.html`                                         |       `1,709 B` |                         `766 B` |
 | `dist/assets/index-BvbcIQpI.css`                          |       `5,674 B` |                       `1,976 B` |
 | `dist/assets/index-DL6B8WUB.js`                           |      `16,901 B` |                       `6,099 B` |
 | `dist/assets/energy.worklet-BKaNFX09.js`                  |         `690 B` |                         `434 B` |
-| `dist/sw.js`                                              |       `1,473 B` | `674 B` (excl. from app bundle) |
+| `dist/sw.js`                                              |       `1,473 B` | `707 B` (excl. from app bundle) |
 | `dist/manifest.webmanifest`                               |         `720 B` |                         `302 B` |
 | `dist/icons/apple-touch-icon.png`                         |      `18,677 B` |                      `18,705 B` |
 | `dist/icons/icon-192.png`                                 |      `20,322 B` |                      `20,350 B` |
 | `dist/icons/icon-512-maskable.png`                        |      `56,793 B` |                      `54,835 B` |
 | `dist/icons/icon-512.png`                                 |      `67,800 B` |                      `66,340 B` |
-| **App core (`HTML + CSS + JS + Worklet`, excl. `sw.js`)** |  **`24,599 B`** |                   **`9,210 B`** |
-| **All precached assets (incl. `sw.js` & PNG icons)**      | **`190,384 B`** |                 **`170,416 B`** |
+| **App core (`HTML + CSS + JS + Worklet`, excl. `sw.js`)** |  **`24,974 B`** |                   **`9,275 B`** |
+| **All precached assets (incl. `sw.js` & PNG icons)**      | **`190,759 B`** |                 **`170,514 B`** |
 
 ## 4. Offline Test Report (Headless Chromium)
 
