@@ -306,3 +306,15 @@ if (appRoot) {
     }
   });
 }
+
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    try {
+      void navigator.serviceWorker.register('./sw.js').catch(() => {
+        // App still works in-tab if service worker registration is blocked
+      });
+    } catch {
+      // Ignore synchronous registration errors
+    }
+  });
+}

@@ -155,12 +155,12 @@ body {
 }
 
 .pace-ring[data-zone='idle'] {
-  --active-color: #6c7d78;
+  --active-color: #80928d;
   --bloom-opacity: 0.15;
 }
 
 .pace-ring[data-zone='idle'] .ring-stroke {
-  opacity: 0.55;
+  opacity: 0.72;
 }
 
 .pace-ring[data-zone='idle'] .ring-visual {
@@ -307,7 +307,7 @@ body {
     stroke: oklch(0.82 0.14 160);
   }
   .pace-ring[data-zone='idle'] {
-    --active-color: oklch(0.64 0.03 160);
+    --active-color: oklch(0.68 0.03 160);
   }
   .pace-ring[data-zone='requesting'] {
     --active-color: oklch(0.72 0.03 230);
