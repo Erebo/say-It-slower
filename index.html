@@ -12,7 +12,12 @@
   </head>
   <body>
     <main>
-      <div id="pace-ring" data-zone="idle"></div>
+      <button
+        id="pace-ring"
+        type="button"
+        data-zone="idle"
+        aria-label="Start speaking pace mirror"
+      ></button>
       <p id="status-text" aria-live="polite">Tap to start</p>
     </main>
     <script type="module" src="/src/main.ts"></script>

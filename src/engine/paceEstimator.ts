@@ -4,6 +4,7 @@ import type { PaceEstimator, PaceSample } from './types.ts';
 export interface PaceEstimatorDiagnostics {
   readonly syllableWindowLen: number;
   readonly voicedWindowLen: number;
+  readonly noiseFloor: number;
 }
 
 export interface PaceEstimatorWithDiagnostics extends PaceEstimator {
@@ -405,6 +406,7 @@ export function createPaceEstimator(
       return {
         syllableWindowLen: syllableTimes.length,
         voicedWindowLen: voicedSegments.length,
+        noiseFloor,
       };
     },
   };
