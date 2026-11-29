@@ -113,6 +113,18 @@ const checks: Array<{
     target: 7.0,
   },
   {
+    name: 'Headline line 1 (#eef2f6) on center',
+    fg: primary,
+    bg: bgCenter,
+    target: 7.0,
+  },
+  {
+    name: 'Headline line 2 mint (oklch(0.82 0.14 160)) on center',
+    fg: oklchToSrgb(0.82, 0.14, 160),
+    bg: bgCenter,
+    target: 7.0,
+  },
+  {
     name: 'Secondary text (#98a2b3) on center',
     fg: secondary,
     bg: bgCenter,

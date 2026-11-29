@@ -1,31 +1,50 @@
 import { describe, expect, it } from 'vitest';
-import { createZoneAnnouncer, getUiCopy } from '../../src/ui/state';
+import {
+  IDLE_HOOK_COPY,
+  createZoneAnnouncer,
+  getUiCopy,
+} from '../../src/ui/state';
 
 describe('getUiCopy', () => {
-  it('maps pre-start idle and after-silence idle distinctly while preserving accessible labels', () => {
-    const preStart = getUiCopy('idle', false);
+  it('shows the idle hook before start/after stop and hides it during listening or error', () => {
+    const preStart = getUiCopy('idle', false, false);
     expect(preStart).toEqual({
       word: 'Tap to begin',
       subtitle: 'Speak naturally.',
       ariaLabel: 'Start listening',
       pressed: false,
+      showHook: true,
+      hookHeadline: IDLE_HOOK_COPY.headline,
+      hookAccent: IDLE_HOOK_COPY.accent,
     });
 
-    const afterSilence = getUiCopy('idle', true);
+    // Error state keeps focus on the inline error by hiding the hook
+    const errorState = getUiCopy('idle', false, true);
+    expect(errorState.showHook).toBe(false);
+    expect(errorState.word).toBe('Tap to begin');
+
+    // After-silence idle while running keeps hook hidden
+    const afterSilence = getUiCopy('idle', true, false);
     expect(afterSilence).toEqual({
       word: 'Listening',
       subtitle: 'Pauses are good.',
       ariaLabel: 'Stop listening',
       pressed: true,
+      showHook: false,
+      hookHeadline: IDLE_HOOK_COPY.headline,
+      hookAccent: IDLE_HOOK_COPY.accent,
     });
   });
 
-  it('maps requesting, calibrating, calm, brisk, and rushed states accurately', () => {
+  it('maps requesting, calibrating, calm, brisk, and rushed states accurately with hook hidden', () => {
     expect(getUiCopy('requesting', true)).toEqual({
       word: 'Starting',
       subtitle: 'Waiting for microphone...',
       ariaLabel: 'Stop listening',
       pressed: true,
+      showHook: false,
+      hookHeadline: IDLE_HOOK_COPY.headline,
+      hookAccent: IDLE_HOOK_COPY.accent,
     });
 
     expect(getUiCopy('calibrating', true)).toEqual({
@@ -33,6 +52,9 @@ describe('getUiCopy', () => {
       subtitle: 'Finding your rhythm...',
       ariaLabel: 'Stop listening',
       pressed: true,
+      showHook: false,
+      hookHeadline: IDLE_HOOK_COPY.headline,
+      hookAccent: IDLE_HOOK_COPY.accent,
     });
 
     expect(getUiCopy('calm', true)).toEqual({
@@ -40,6 +62,9 @@ describe('getUiCopy', () => {
       subtitle: 'Beautifully paced.',
       ariaLabel: 'Stop listening',
       pressed: true,
+      showHook: false,
+      hookHeadline: IDLE_HOOK_COPY.headline,
+      hookAccent: IDLE_HOOK_COPY.accent,
     });
 
     expect(getUiCopy('brisk', true)).toEqual({
@@ -47,6 +72,9 @@ describe('getUiCopy', () => {
       subtitle: 'Ease off a touch.',
       ariaLabel: 'Stop listening',
       pressed: true,
+      showHook: false,
+      hookHeadline: IDLE_HOOK_COPY.headline,
+      hookAccent: IDLE_HOOK_COPY.accent,
     });
 
     expect(getUiCopy('rushed', true)).toEqual({
@@ -54,6 +82,9 @@ describe('getUiCopy', () => {
       subtitle: 'Take a breath.',
       ariaLabel: 'Stop listening',
       pressed: true,
+      showHook: false,
+      hookHeadline: IDLE_HOOK_COPY.headline,
+      hookAccent: IDLE_HOOK_COPY.accent,
     });
   });
 });

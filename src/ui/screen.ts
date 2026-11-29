@@ -23,6 +23,8 @@ function createCircle(className: string, r: number): SVGCircleElement {
 
 export function createScreen(root: HTMLElement): ScreenController {
   root.className = 'stage';
+  root.dataset.running = 'false';
+  root.dataset.hook = 'true';
   root.replaceChildren();
 
   const header = document.createElement('header');
@@ -34,6 +36,19 @@ export function createScreen(root: HTMLElement): ScreenController {
 
   const centerWrap = document.createElement('div');
   centerWrap.className = 'center-stage';
+
+  const aurora = document.createElement('span');
+  aurora.className = 'idle-aurora';
+  aurora.setAttribute('aria-hidden', 'true');
+
+  const hookEl = document.createElement('div');
+  hookEl.className = 'hook-block';
+  hookEl.dataset.visible = 'true';
+  const hookLineEl = document.createElement('p');
+  hookLineEl.className = 'hook-line';
+  const hookAccentEl = document.createElement('p');
+  hookAccentEl.className = 'hook-accent';
+  hookEl.append(hookLineEl, hookAccentEl);
 
   const ringBtn = document.createElement('button');
   ringBtn.id = 'pace-ring';
@@ -55,6 +70,7 @@ export function createScreen(root: HTMLElement): ScreenController {
   svg.append(
     createCircle('ring-track', 84),
     createCircle('ring-stroke', 88),
+    createCircle('ring-sheen', 88),
     createCircle('ring-orbit', 88),
   );
 
@@ -91,7 +107,7 @@ export function createScreen(root: HTMLElement): ScreenController {
   liveEl.setAttribute('aria-live', 'polite');
   liveEl.setAttribute('aria-atomic', 'true');
 
-  centerWrap.append(ringBtn, feedbackWrap, liveEl);
+  centerWrap.append(aurora, hookEl, ringBtn, feedbackWrap, liveEl);
 
   const footer = document.createElement('footer');
   footer.className = 'footer';
@@ -119,6 +135,9 @@ export function createScreen(root: HTMLElement): ScreenController {
   let appliedSubtitle: string | null = null;
   let appliedAriaLabel: string | null = null;
   let appliedPressed: string | null = null;
+  let appliedShowHook: boolean | null = null;
+  let appliedHookHeadline: string | null = null;
+  let appliedHookAccent: string | null = null;
   let appliedHint: string | null = null;
   let appliedError: string | null = null;
   let appliedAnnouncement = '';
@@ -137,6 +156,7 @@ export function createScreen(root: HTMLElement): ScreenController {
 
     if (pendingState !== appliedState) {
       ringBtn.dataset.zone = pendingState;
+      root.dataset.zone = pendingState;
       appliedState = pendingState;
     }
 
@@ -152,7 +172,34 @@ export function createScreen(root: HTMLElement): ScreenController {
       appliedIntensity = pendingIntensity;
     }
 
-    const copy = getUiCopy(pendingState, pendingRunning);
+    const copy = getUiCopy(
+      pendingState,
+      pendingRunning,
+      pendingError.length > 0,
+    );
+
+    if (copy.hookHeadline !== appliedHookHeadline) {
+      hookLineEl.textContent = copy.hookHeadline;
+      appliedHookHeadline = copy.hookHeadline;
+    }
+    if (copy.hookAccent !== appliedHookAccent) {
+      hookAccentEl.textContent = copy.hookAccent;
+      appliedHookAccent = copy.hookAccent;
+    }
+    if (copy.showHook !== appliedShowHook) {
+      const vis = copy.showHook ? 'true' : 'false';
+      hookEl.dataset.visible = vis;
+      root.dataset.hook = vis;
+      if (copy.showHook) {
+        hookEl.removeAttribute('aria-hidden');
+        hookEl.inert = false;
+      } else {
+        hookEl.setAttribute('aria-hidden', 'true');
+        hookEl.inert = true;
+      }
+      appliedShowHook = copy.showHook;
+    }
+
     if (copy.word !== appliedWord) {
       wordEl.textContent = copy.word;
       appliedWord = copy.word;

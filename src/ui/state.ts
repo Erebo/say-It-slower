@@ -2,15 +2,30 @@ import type { PaceZone } from '../engine/types.ts';
 
 export type UiState = PaceZone | 'requesting';
 
+export const IDLE_HOOK_COPY = Object.freeze({
+  headline: 'Afraid of presenting?',
+  accent: 'Check your pace.',
+});
+
 export interface UiCopy {
   readonly word: string;
   readonly subtitle: string;
   readonly ariaLabel: string;
   readonly pressed: boolean;
+  readonly showHook: boolean;
+  readonly hookHeadline: string;
+  readonly hookAccent: string;
 }
 
-export function getUiCopy(state: UiState, running: boolean): UiCopy {
+export function getUiCopy(
+  state: UiState,
+  running: boolean,
+  hasError = false,
+): UiCopy {
   const ariaLabel = running ? 'Stop listening' : 'Start listening';
+  const showHook = state === 'idle' && !running && !hasError;
+  const hookHeadline = IDLE_HOOK_COPY.headline;
+  const hookAccent = IDLE_HOOK_COPY.accent;
 
   switch (state) {
     case 'idle':
@@ -20,6 +35,9 @@ export function getUiCopy(state: UiState, running: boolean): UiCopy {
           subtitle: 'Pauses are good.',
           ariaLabel,
           pressed: true,
+          showHook: false,
+          hookHeadline,
+          hookAccent,
         };
       }
       return {
@@ -27,6 +45,9 @@ export function getUiCopy(state: UiState, running: boolean): UiCopy {
         subtitle: 'Speak naturally.',
         ariaLabel: 'Start listening',
         pressed: false,
+        showHook,
+        hookHeadline,
+        hookAccent,
       };
     case 'requesting':
       return {
@@ -34,6 +55,9 @@ export function getUiCopy(state: UiState, running: boolean): UiCopy {
         subtitle: 'Waiting for microphone...',
         ariaLabel,
         pressed: true,
+        showHook: false,
+        hookHeadline,
+        hookAccent,
       };
     case 'calibrating':
       return {
@@ -41,6 +65,9 @@ export function getUiCopy(state: UiState, running: boolean): UiCopy {
         subtitle: 'Finding your rhythm...',
         ariaLabel,
         pressed: true,
+        showHook: false,
+        hookHeadline,
+        hookAccent,
       };
     case 'calm':
       return {
@@ -48,6 +75,9 @@ export function getUiCopy(state: UiState, running: boolean): UiCopy {
         subtitle: 'Beautifully paced.',
         ariaLabel,
         pressed: true,
+        showHook: false,
+        hookHeadline,
+        hookAccent,
       };
     case 'brisk':
       return {
@@ -55,6 +85,9 @@ export function getUiCopy(state: UiState, running: boolean): UiCopy {
         subtitle: 'Ease off a touch.',
         ariaLabel,
         pressed: true,
+        showHook: false,
+        hookHeadline,
+        hookAccent,
       };
     case 'rushed':
       return {
@@ -62,6 +95,9 @@ export function getUiCopy(state: UiState, running: boolean): UiCopy {
         subtitle: 'Take a breath.',
         ariaLabel,
         pressed: true,
+        showHook: false,
+        hookHeadline,
+        hookAccent,
       };
   }
 }
