@@ -1,19 +1,19 @@
 # Audit Report (v1.0)
 
 Date: 2026-11-29  
-Audited build: `npm run build` served via `npm run preview` (`http://localhost:4176/` and `http://localhost:4174/`).
+Audited build: `npm run build` served via `npm run preview` (`http://localhost:4173/` and `http://localhost:4174/`).
 
 ## 1. Lighthouse Mobile Audit (Throttled)
 
 Full reports saved to `docs/lighthouse/report.report.html` and `docs/lighthouse/report.report.json`.
 
-| Category / Metric   |           Score / Value | Notes                                                                                                        |
-| ------------------- | ----------------------: | ------------------------------------------------------------------------------------------------------------ |
-| Performance         |                 **100** | `FCP: 0.8 s`, `LCP: 0.8 s`, `CLS: 0`, `TBT: 80 ms`, `Speed Index: 0.8 s`                                     |
-| Accessibility       |                 **100** | All accessibility audits passed                                                                              |
-| Best Practices      |                 **100** | `csp-xss` passed                                                                                             |
-| SEO                 |                  **91** | `robots-txt` fails because Lighthouse's `robots.txt` fetch is blocked by our `connect-src 'none'` CSP policy |
-| Total transfer size | **31 KiB** (`31,443 B`) | 5 requests (`index.html`, JS, CSS, `manifest.webmanifest`, `icon-192.png`)                                   |
+| Category / Metric   |           Score / Value | Notes                                                                                                                                                                                                                                                                                                                                                      |
+| ------------------- | ----------------------: | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Performance         |                 **100** | `FCP: 0.8 s`, `LCP: 0.8 s`, `CLS: 0`, `TBT: 70 ms`, `Speed Index: 0.8 s`                                                                                                                                                                                                                                                                                   |
+| Accessibility       |                 **100** | All accessibility audits passed                                                                                                                                                                                                                                                                                                                            |
+| Best Practices      |                 **100** | `csp-xss` passed                                                                                                                                                                                                                                                                                                                                           |
+| SEO                 |                  **91** | `public/robots.txt` is served (`HTTP 200 OK`, `Content-Type: text/plain`, `23 B`), yet Lighthouse's `robots-txt` audit still reports `score: 0` (`"Fetch of robots.txt failed: Protocol error (Network.loadNetworkResource): Protocol error (Network.loadNetworkResource): CSP violation"`) because `connect-src 'none'` blocks Lighthouse's in-page fetch |
+| Total transfer size | **31 KiB** (`31,443 B`) | 5 requests (`index.html`, JS, CSS, `manifest.webmanifest`, `icon-192.png`)                                                                                                                                                                                                                                                                                 |
 
 ## 2. WCAG Contrast Audit (`scripts/contrast.ts`)
 
