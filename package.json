@@ -9,7 +9,8 @@
     "preview": "vite preview",
     "test": "vitest run",
     "lint": "eslint .",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "accuracy": "node scripts/accuracy.ts"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

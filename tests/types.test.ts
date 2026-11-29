@@ -8,6 +8,8 @@ describe('engine types scaffold', () => {
       t: 0,
       syllablesPerSec: 0,
       voicedRatio: 0,
+      isVoiced: false,
+      voicedSecTotal: 0,
     };
 
     const stub: PaceEstimator = {
@@ -22,6 +24,8 @@ describe('engine types scaffold', () => {
       t: 100,
       syllablesPerSec: 0,
       voicedRatio: 0,
+      isVoiced: false,
+      voicedSecTotal: 0,
     });
   });
 });

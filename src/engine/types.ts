@@ -1,7 +1,9 @@
 export interface PaceSample {
-  t: number;
-  syllablesPerSec: number;
-  voicedRatio: number;
+  readonly t: number;
+  readonly syllablesPerSec: number;
+  readonly voicedRatio: number;
+  readonly isVoiced: boolean;
+  readonly voicedSecTotal: number;
 }
 
 export type PaceZone = 'idle' | 'calibrating' | 'calm' | 'brisk' | 'rushed';
