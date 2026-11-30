@@ -63,3 +63,14 @@ All experiments below used the deterministic synthetic-speech generator (`tests/
 - **Measured False-Positive Rate & Verification**:
   - Tested across `60` seeded clear-speech synthetic runs (`tests/ui/hints.test.ts`: rates `3–7 syl/s` across clean, `40%` pause pattern, and `0.02` background noise): **`0 / 60` (`0.0%` false-positive rate)**.
   - Verified exact v0.2 pace regression (`tests/engine/paceEstimator.test.ts`), clear -> mumble trigger & hysteresis recovery, soft clear (`0.3x` amplitude) non-trigger, and baseline-mumble non-trigger.
+
+## Iteration 6 — Real-Mic Fast / Normal / Slow Pace Separation (`src/engine/paceEstimator.ts`, `src/engine/config.ts`)
+
+- **Problem**: When speaking fast (`6.5–7.5 syl/s`) with natural co-articulated valleys (`~45–55%`), timing jitter, and moderate/quiet laptop mic RMS (`0.02–0.05`)—especially when starting fast right from `t = 0`—measured pace compressed to `~4.3–4.9 syl/s` (remaining stuck in `'calm'` / `"Steady"`), while quiet `0.02` speech starting immediately at `t = 0` initialized `noiseFloor = 0.008` -> `onThreshold = 0.024` and starved calibration.
+- **Root Causes & Fixes**:
+  1. **First-frame `noiseFloor` cliff (`paceEstimator.ts`)**: Initialized `noiseFloor = Math.min(energy, cfg.absoluteMinThreshold / 2)` instead of capping at `absoluteMinThreshold`, avoiding a `3x` threshold spike (`0.024`) when speaking starts immediately at `t = 0`.
+  2. **Noise-floor gate & un-tangled dip bridge (`paceEstimator.ts`)**: Gated upward noise-floor freeze (`lastFloorGateTimeMs`) only on genuine syllable peaks (`depth >= 0.26`) so steady room noise adapts safely, and fixed inter-syllable dip bridging to `Math.max(250, minPeakGapMs * 2)`.
+  3. **Peak responsiveness (`config.ts` & `paceEstimator.ts`)**: Tuned `envelopeTauMs: 25 -> 18`, `absoluteMinThreshold: 0.008 -> 0.005`, `minPeakGapMs: 120 -> 85`, `minProminenceRatio: 0.25 -> 0.18`, `recentPeakEnvelope` decay `1500 -> 700 ms` (with `0.55` reference floor), and updated zone thresholds to `calmMax: 4.5`, `rushedMin: 5.6`.
+- **Outcome**:
+  - Realistic co-articulated `6.5–7.5 syl/s` speech now measures `~6.0–6.9 syl/s` (`'rushed'`), quiet `4.0 syl/s` normal measures `~4.0 syl/s` (`'calm'`), and slow `2.2–2.6 syl/s` stays `'calm'`.
+  - Clean/paused/noisy accuracy stays within `+0.1% .. -1.9%` (clean), `-0.2% .. +8.7%` (paused), `-1.7% .. +0.6%` (noisy); `4 -> 7 syl/s` reaction latency improved further from `3.58 s` to **`3.02 s`**; unclear-speech false positives remain `0 / 60` (`0.0%`).

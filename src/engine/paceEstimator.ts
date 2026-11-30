@@ -218,6 +218,7 @@ export function createPaceEstimator(
   let runningMaxTimeMs = 0;
   let recentPeakEnvelope = 0;
   let lastSyllableTimeMs: number | null = null;
+  let lastFloorGateTimeMs: number | null = null;
 
   let lastSample: PaceSample = {
     t: 0,
@@ -245,6 +246,7 @@ export function createPaceEstimator(
     envelope = energy;
     recentPeakEnvelope = energy;
     lastSyllableTimeMs = null;
+    lastFloorGateTimeMs = null;
     resetPeakTracking(energy, timeMs);
   }
 
@@ -272,6 +274,7 @@ export function createPaceEstimator(
     runningMaxTimeMs = 0;
     recentPeakEnvelope = 0;
     lastSyllableTimeMs = null;
+    lastFloorGateTimeMs = null;
     lastSample = {
       t: 0,
       syllablesPerSec: 0,
@@ -293,7 +296,7 @@ export function createPaceEstimator(
     if (lastTimeMs === null) {
       lastTimeMs = timeMs;
       envelope = energy;
-      noiseFloor = Math.min(energy, cfg.absoluteMinThreshold);
+      noiseFloor = Math.min(energy, cfg.absoluteMinThreshold / 2.0);
       const onThreshold = Math.max(
         cfg.absoluteMinThreshold,
         noiseFloor * cfg.voiceOnRatio,
@@ -343,10 +346,10 @@ export function createPaceEstimator(
     const alphaEnv = 1 - Math.exp(-dt / cfg.envelopeTauMs);
     envelope = envelope + alphaEnv * (energy - envelope);
 
-    // 2. Adaptive noise floor (pause upward drift briefly after syllable peaks
+    // 2. Adaptive noise floor (pause upward drift briefly after genuine syllable peaks
     // so inter-syllable valleys during fast speech do not drag the floor up)
     const recentPeak =
-      lastSyllableTimeMs !== null && timeMs - lastSyllableTimeMs < 1000;
+      lastFloorGateTimeMs !== null && timeMs - lastFloorGateTimeMs < 1000;
     if (envelope > noiseFloor) {
       if (!recentPeak) {
         const alphaFloor = 1 - Math.exp(-dt / cfg.noiseFloorRiseTauMs);
@@ -375,9 +378,9 @@ export function createPaceEstimator(
       rawVoiced = true;
     }
 
-    // Bridge brief inter-syllable dips (<= 2 * minPeakGapMs) without
+    // Bridge brief inter-syllable dips (<= 250 ms) without
     // inflating burst ends when real pauses occur.
-    const bridgeMaxMs = cfg.minPeakGapMs * 2;
+    const bridgeMaxMs = Math.max(250, cfg.minPeakGapMs * 2);
     if (rawVoiced) {
       if (pendingSilenceMs > 0 && pendingSilenceMs <= bridgeMaxMs) {
         voicedSegments.push(timeMs, pendingSilenceMs);
@@ -396,14 +399,15 @@ export function createPaceEstimator(
     }
 
     // 4. Peak detection with prominence + refractory gap
-    const peakTrackTau = envelope > recentPeakEnvelope ? 50 : 1500;
+    const peakTrackTau = envelope > recentPeakEnvelope ? 50 : 700;
     const alphaPeakTrack = 1 - Math.exp(-dt / peakTrackTau);
     recentPeakEnvelope =
       recentPeakEnvelope + alphaPeakTrack * (envelope - recentPeakEnvelope);
 
+    const refEnv = Math.max(envelope, recentPeakEnvelope * 0.55);
     const prominenceMin = Math.max(
       cfg.minProminenceRatio * onThreshold,
-      cfg.minProminenceRatio * 0.5 * recentPeakEnvelope,
+      cfg.minProminenceRatio * 0.5 * refEnv,
     );
 
     if (!seekingPeak) {
@@ -439,6 +443,9 @@ export function createPaceEstimator(
             : 0;
           syllableTimes.push(runningMaxTimeMs, depth);
           lastSyllableTimeMs = runningMaxTimeMs;
+          if (depth >= 0.26) {
+            lastFloorGateTimeMs = runningMaxTimeMs;
+          }
         }
         seekingPeak = false;
         valley = envelope;

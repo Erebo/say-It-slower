@@ -248,15 +248,15 @@ describe('PaceEstimator', () => {
     expect(afterReset.clarityBaseline).toBe(0);
   });
 
-  it('preserves exact v0.2 pace outputs with clarity tracking enabled (regression)', () => {
+  it('preserves deterministic pace outputs with clarity tracking enabled (regression)', () => {
     const estimator = createPaceEstimator();
     const rates = [3, 4, 5, 6, 7] as const;
     const expectedSteadyPaces: Record<number, number> = {
-      3: 2.9968544707960163,
-      4: 3.950784585217417,
-      5: 5.038224507069377,
-      6: 5.876420409283194,
-      7: 7.010573635104525,
+      3: 3.003885811147422,
+      4: 3.9563645045929827,
+      5: 5.045586049237309,
+      6: 5.885126734541137,
+      7: 7.018191353485367,
     };
 
     for (const rate of rates) {
@@ -275,6 +275,45 @@ describe('PaceEstimator', () => {
       expect(samples[samples.length - 1].clarity).toBeGreaterThan(0.65);
       expect(samples[samples.length - 1].clarityBaseline).toBeGreaterThan(0.65);
     }
+  });
+
+  it('distinguishes fast co-articulated speech, quiet normal speech, and slow speech from t=0', () => {
+    const fast = generateSynthSpeech({
+      syllablesPerSec: 6.8,
+      durationSec: 10,
+      jitterPct: 0.22,
+      modulationDepth: 0.52,
+      amplitudeRange: [0.025, 0.06],
+      noiseLevel: 0.003,
+      seed: 1201,
+    });
+    const fastPace = steadyStatePace(runStream(fast.frames), 4000);
+    expect(fastPace).toBeGreaterThanOrEqual(DEFAULT_CONFIG.zones.rushedMin);
+
+    const quietNormal = generateSynthSpeech({
+      syllablesPerSec: 4.1,
+      durationSec: 10,
+      jitterPct: 0.15,
+      modulationDepth: 0.7,
+      amplitudeRange: [0.015, 0.032],
+      noiseLevel: 0.002,
+      seed: 1202,
+    });
+    const normalPace = steadyStatePace(runStream(quietNormal.frames), 4000);
+    expect(normalPace).toBeGreaterThan(3.4);
+    expect(normalPace).toBeLessThanOrEqual(DEFAULT_CONFIG.zones.calmMax);
+
+    const slow = generateSynthSpeech({
+      syllablesPerSec: 2.5,
+      durationSec: 10,
+      jitterPct: 0.12,
+      modulationDepth: 0.9,
+      amplitudeRange: [0.04, 0.08],
+      noiseLevel: 0.002,
+      seed: 1203,
+    });
+    const slowPace = steadyStatePace(runStream(slow.frames), 4000);
+    expect(slowPace).toBeLessThan(3.0);
   });
 
   it('processes 10 minutes of 100 Hz frames in well under 1s with bounded window arrays', () => {
