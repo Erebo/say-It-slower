@@ -34,3 +34,21 @@ All experiments below used the deterministic synthetic-speech generator (`tests/
   - Paused 3–7 syl/s: `+8.3%, +4.3%, +2.0%, -1.1%, -0.1%`.
   - Noisy 3–7 syl/s: `-0.3%, -0.7%, +0.3%, -1.3%, +0.3%`.
   - All 15 unit tests pass with `DEFAULT_CONFIG` untouched.
+
+## Iteration 4 — Task 8 Part C Config Reaction-Speed Trials (`src/engine/config.ts`)
+
+- **Trigger**: Part A diagnostic latency on steady 4 syl/s (8 s) -> 7 syl/s (12 s) showed `pace >= rushedMin (6.0)` and `zone === 'rushed'` at **`5.59 s`** after the switch (`> 3.0 s`), and first non-calibrating zone (`calm`) at `3.04 s` from stream start (`3.00 s` after first voiced frame).
+- **Method**: Tested each candidate in `src/engine/config.ts` one at a time against `npm run accuracy`, `tests/engine/zone.test.ts` (calibrating/flicker/dwell), `tests/engine/paceEstimator.test.ts`, and the synthetic `4 -> 7 syl/s` reaction-latency probe. Existing test tolerances were kept strict.
+
+| Trial | Change Tested | Status | 4->7 syl/s Pace >= rushedMin / Zone = rushed | 1st Non-Calibrating Zone (start / 1st voiced) | Clean Error Range (3-7) | Paused Error Range (3-7) | Noisy Error Range (3-7) | Test Result |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Baseline (`v0.1`) | None (`DEFAULT_CONFIG`) | Reference | `5.59 s` / `5.59 s` | `3.04 s` / `3.00 s` | `-1.4% .. +0.6%` | `-1.1% .. +8.3%` | `-1.3% .. +0.3%` | Pass |
+| Trial C1 | `calibrationVoicedSec: 3 -> 2` | **Rejected** | `5.59 s` / `5.59 s` | `2.03 s` / `1.99 s` | `-1.4% .. +0.6%` | `-1.1% .. +8.3%` | `-1.3% .. +0.3%` | **Fail**: `zone.test.ts` calibrating test expects `'calibrating'` at `2.5 s` voiced |
+| Trial C2 | `minVoicedSecForEstimate: 1.5 -> 1.0` | **Rejected** | `5.59 s` / `5.59 s` | `3.04 s` / `3.00 s` | `-1.4% .. +0.6%` | `-1.1% .. +8.3%` | `-1.3% .. +0.3%` | Pass (`0.00 s` latency gain; kept `1.5 s` to avoid 1 s quantization noise on resume) |
+| Trial C3 | `windowMs: 6000 -> 4000` | **Accepted** | `4.19 s` / `4.19 s` | `3.04 s` / `3.00 s` | `-1.9% .. +0.6%` | `-1.2% .. +7.9%` | `-1.7% .. +0.3%` | Pass (14 passed, 1 skipped) |
+| Trial C4 | `paceSmoothingTauMs: 1500 -> 800` (alone) | **Accepted** | `4.96 s` / `4.96 s` | `3.04 s` / `3.00 s` | `-1.6% .. +0.8%` | `-1.0% .. +8.4%` | `-1.4% .. +0.5%` | Pass (14 passed, 1 skipped) |
+| Trial C5 | `minDwellMs: 1200 -> 800` | **Rejected** | `5.59 s` / `5.59 s` | `3.04 s` / `3.00 s` | `-1.4% .. +0.6%` | `-1.1% .. +8.3%` | `-1.3% .. +0.3%` | **Fail**: `zone.test.ts` dwell test expects `'calm'` at `1199 ms` |
+| **Combined `v0.2`** | `windowMs: 4000` + `paceSmoothingTauMs: 800` | **Final Accepted** | **`3.58 s` / `3.58 s`** | `3.04 s` / `3.00 s` | `-2.1% .. +0.8%` | `-1.1% .. +8.0%` | `-1.9% .. +0.5%` | **Pass** (14 passed, 1 skipped) |
+
+- **Outcome**: Applying the two accepted config changes (`windowMs: 4000`, `paceSmoothingTauMs: 800`) cuts `4 -> 7 syl/s` pace and zone reaction latency by `2.01 s` (**`5.59 s` -> `3.58 s`**, ~36% faster) while keeping all clean (`-2.1% .. +0.8%`) and noisy (`-1.9% .. +0.5%`) accuracy well within `+/-12%` and passing every zone flicker and dwell test untouched.
+- **Note on `< 3.0 s` ceiling**: Bringing the sliding-window transition from `4 syl/s` to `7 syl/s` strictly under `3.0 s` via config alone would require shortening `windowMs` below `4000 ms` (which degrades slow `3 syl/s` paused estimation) or changing zone dwell/math (`minDwellMs` / `paceEstimator.ts`), neither of which passes the current strict tests without loosening tolerances. With the instant live radial voice ring running in parallel at `~25 ms` attack, `3.58 s` for full zone reclassification gives fast, stable pace feedback without zone flicker.

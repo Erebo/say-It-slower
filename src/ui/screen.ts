@@ -1,8 +1,13 @@
 import { getUiCopy, type UiState } from './state.ts';
+import { createWaveRing } from './waveRing.ts';
 
 export interface ScreenController {
   setState(state: UiState): void;
   setIntensity(intensity: number): void;
+  setCalibrationProgress(progress: number, heardVoice: boolean): void;
+  pushVoiceEnergy(energy: number, timeMs: number): void;
+  resetVoiceLayer(): void;
+  getVoiceDrawCostMs(): number;
   setHint(message: string | null): void;
   setError(message: string | null): void;
   setRunning(running: boolean): void;
@@ -56,10 +61,17 @@ export function createScreen(root: HTMLElement): ScreenController {
   ringBtn.className = 'pace-ring';
   ringBtn.dataset.zone = 'idle';
   ringBtn.dataset.running = 'false';
+  ringBtn.dataset.calStarted = 'false';
 
   const visual = document.createElement('span');
   visual.className = 'ring-visual';
   visual.setAttribute('aria-hidden', 'true');
+
+  const waveCanvas = document.createElement('canvas');
+  waveCanvas.className = 'wave-ring';
+
+  const voiceLayer = document.createElement('span');
+  voiceLayer.className = 'ring-voice';
 
   const bloom = document.createElement('span');
   bloom.className = 'ring-bloom';
@@ -74,7 +86,14 @@ export function createScreen(root: HTMLElement): ScreenController {
     createCircle('ring-orbit', 88),
   );
 
-  visual.append(bloom, svg);
+  voiceLayer.append(bloom, svg);
+  visual.append(waveCanvas, voiceLayer);
+
+  const waveRing = createWaveRing({
+    canvas: waveCanvas,
+    ringButton: ringBtn,
+    colorProbe: wordmark,
+  });
 
   const content = document.createElement('span');
   content.className = 'ring-content';
@@ -124,6 +143,8 @@ export function createScreen(root: HTMLElement): ScreenController {
   let pendingState: UiState = 'idle';
   let pendingRunning = false;
   let pendingIntensity = '0.000';
+  let pendingCalProgress = '0.000';
+  let pendingHeardVoice = false;
   let pendingHint = '';
   let pendingError = '';
   let pendingAnnouncement = '';
@@ -131,6 +152,8 @@ export function createScreen(root: HTMLElement): ScreenController {
   let appliedState: UiState | null = null;
   let appliedRunning: boolean | null = null;
   let appliedIntensity: string | null = null;
+  let appliedCalProgress: string | null = null;
+  let appliedCalStarted: string | null = null;
   let appliedWord: string | null = null;
   let appliedSubtitle: string | null = null;
   let appliedAriaLabel: string | null = null;
@@ -154,10 +177,13 @@ export function createScreen(root: HTMLElement): ScreenController {
   function flush(): void {
     rafId = null;
 
+    let appearanceChanged = false;
+
     if (pendingState !== appliedState) {
       ringBtn.dataset.zone = pendingState;
       root.dataset.zone = pendingState;
       appliedState = pendingState;
+      appearanceChanged = true;
     }
 
     if (pendingRunning !== appliedRunning) {
@@ -165,17 +191,40 @@ export function createScreen(root: HTMLElement): ScreenController {
       ringBtn.dataset.running = val;
       root.dataset.running = val;
       appliedRunning = pendingRunning;
+      appearanceChanged = true;
     }
 
     if (pendingIntensity !== appliedIntensity) {
       ringBtn.style.setProperty('--intensity', pendingIntensity);
       appliedIntensity = pendingIntensity;
+      appearanceChanged = true;
+    }
+
+    if (pendingCalProgress !== appliedCalProgress) {
+      ringBtn.style.setProperty('--cal-progress', pendingCalProgress);
+      appliedCalProgress = pendingCalProgress;
+    }
+
+    const calStarted =
+      pendingHeardVoice || Number(pendingCalProgress) > 0 ? 'true' : 'false';
+    if (calStarted !== appliedCalStarted) {
+      ringBtn.dataset.calStarted = calStarted;
+      appliedCalStarted = calStarted;
+    }
+
+    if (appearanceChanged) {
+      waveRing.setAppearance(
+        pendingState,
+        Number(pendingIntensity),
+        pendingRunning,
+      );
     }
 
     const copy = getUiCopy(
       pendingState,
       pendingRunning,
       pendingError.length > 0,
+      pendingHeardVoice,
     );
 
     if (copy.hookHeadline !== appliedHookHeadline) {
@@ -254,6 +303,23 @@ export function createScreen(root: HTMLElement): ScreenController {
         : 0;
       pendingIntensity = clamped.toFixed(3);
       scheduleFlush();
+    },
+    setCalibrationProgress(progress: number, heardVoice: boolean): void {
+      const clamped = Number.isFinite(progress)
+        ? Math.max(0, Math.min(1, progress))
+        : 0;
+      pendingCalProgress = clamped.toFixed(3);
+      pendingHeardVoice = heardVoice;
+      scheduleFlush();
+    },
+    pushVoiceEnergy(energy: number, timeMs: number): void {
+      waveRing.pushEnergy(energy, timeMs);
+    },
+    resetVoiceLayer(): void {
+      waveRing.reset();
+    },
+    getVoiceDrawCostMs(): number {
+      return waveRing.getLastDrawCostMs();
     },
     setHint(message: string | null): void {
       pendingHint = message ?? '';

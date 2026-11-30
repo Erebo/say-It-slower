@@ -127,6 +127,10 @@ body {
 
 .pace-ring {
   --intensity: 0;
+  --cal-progress: 0;
+  --voice-scale: 1;
+  --voice-bloom: 0;
+  --voice-opacity: 0;
   --ring-size: min(72vmin, 52dvh, 460px);
   --ring-scale: 1;
   --ring-color: hsl(
@@ -188,13 +192,32 @@ body {
   will-change: transform, opacity;
 }
 
+.wave-ring {
+  position: absolute;
+  inset: -14%;
+  width: 128%;
+  height: 128%;
+  pointer-events: none;
+}
+
+.ring-voice {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  transform: scale(var(--voice-scale, 1));
+  will-change: transform;
+}
+
 .ring-bloom {
   position: absolute;
   inset: 6%;
   border-radius: 50%;
   border: 14px solid var(--active-color);
   filter: blur(26px);
-  opacity: var(--bloom-opacity);
+  opacity: calc(var(--bloom-opacity) + var(--voice-bloom, 0));
   transition: opacity 500ms ease-out;
   will-change: opacity, transform;
 }
@@ -238,10 +261,13 @@ body {
   stroke: var(--ring-calm);
   stroke-width: 6;
   stroke-linecap: round;
-  stroke-dasharray: 92 465;
+  stroke-dasharray: calc(var(--cal-progress, 0) * 552.92) 560;
+  transform: rotate(-90deg);
   transform-origin: 100px 100px;
   opacity: 0;
-  transition: opacity 300ms ease-out;
+  transition:
+    stroke-dasharray 90ms linear,
+    opacity 300ms ease-out;
 }
 
 .pace-ring[data-zone='idle'] {
@@ -282,7 +308,10 @@ body {
 
 .pace-ring[data-zone='calibrating'] .ring-orbit {
   opacity: 1;
-  animation: ring-orbit 2.4s linear infinite;
+}
+
+.pace-ring[data-zone='calibrating'][data-cal-started='false'] .ring-orbit {
+  opacity: 0;
 }
 
 .pace-ring[data-zone='calm'] {
@@ -506,6 +535,12 @@ body {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .wave-ring {
+    display: none;
+  }
+  .ring-voice {
+    transform: none;
+  }
   .pace-ring,
   .ring-bloom,
   .ring-stroke,
@@ -513,6 +548,18 @@ body {
   .stop-hint,
   .idle-aurora {
     transition-duration: 150ms;
+  }
+  .pace-ring[data-running='true']:not([data-zone='calibrating']):not(
+      [data-zone='idle']
+    )
+    .ring-stroke {
+    opacity: calc(0.65 + 0.35 * var(--voice-opacity, 0));
+  }
+  .pace-ring[data-zone='idle'][data-running='true'] .ring-stroke {
+    opacity: calc(0.62 + 0.28 * var(--voice-opacity, 0));
+  }
+  .ring-orbit {
+    transition: opacity 150ms ease-out;
   }
   .hook-block {
     transition: opacity 150ms ease-out;

@@ -100,7 +100,7 @@ console.log(table);
 
 const today = new Date().toISOString().slice(0, 10);
 const report = [
-  '# Accuracy Report (v0.1)',
+  '# Accuracy Report (v0.2)',
   '',
   `Date: ${today}`,
   '',
@@ -117,6 +117,6 @@ const report = [
 ].join('\n');
 
 const here = dirname(fileURLToPath(import.meta.url));
-const outPath = resolve(here, '..', 'docs', 'accuracy-v0.1.md');
+const outPath = resolve(here, '..', 'docs', 'accuracy-v0.2.md');
 mkdirSync(dirname(outPath), { recursive: true });
 writeFileSync(outPath, report, 'utf8');

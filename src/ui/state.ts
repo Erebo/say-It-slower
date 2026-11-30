@@ -21,6 +21,7 @@ export function getUiCopy(
   state: UiState,
   running: boolean,
   hasError = false,
+  hasHeardVoice = false,
 ): UiCopy {
   const ariaLabel = running ? 'Stop listening' : 'Start listening';
   const showHook = state === 'idle' && !running && !hasError;
@@ -62,7 +63,9 @@ export function getUiCopy(
     case 'calibrating':
       return {
         word: 'Listening',
-        subtitle: 'Finding your rhythm...',
+        subtitle: hasHeardVoice
+          ? 'I hear you. Finding your rhythm...'
+          : 'Say something...',
         ariaLabel,
         pressed: true,
         showHook: false,

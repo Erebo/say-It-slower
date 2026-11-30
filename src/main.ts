@@ -26,14 +26,19 @@ if (appRoot) {
 
   let isListening = false;
   let isRequesting = false;
+  let heardVoiceInSession = false;
   let firstFrameTimeMs: number | null = null;
   let lastHint: HintKind | null = null;
+  let stopDevSynth: (() => boolean) | null = null;
 
   let debugEl: HTMLPreElement | null = null;
   let debugLastSample: PaceSample | null = null;
   let debugLastZone: PaceZone = 'idle';
   let debugLastTimeMs: number | null = null;
   let debugFps = 0;
+  let debugEnvelope = 0;
+  let debugEnvTimeMs: number | null = null;
+  let debugFirstVoicedTimeMs: number | null = null;
 
   function renderDevDebug(): void {
     if (!import.meta.env.DEV || !debugEl) {
@@ -42,10 +47,22 @@ if (appRoot) {
     const diag = paceEstimator.getDiagnostics();
     const syl = debugLastSample ? debugLastSample.syllablesPerSec : 0;
     const voiced = debugLastSample ? debugLastSample.voicedRatio : 0;
+    const totalVoiced = debugLastSample ? debugLastSample.voicedSecTotal : 0;
+    const winVoiced = voiced * (DEFAULT_CONFIG.windowMs / 1000);
+    const threshold = Math.max(
+      DEFAULT_CONFIG.absoluteMinThreshold,
+      diag.noiseFloor * DEFAULT_CONFIG.voiceOnRatio,
+    );
+    const sinceFirst =
+      debugFirstVoicedTimeMs !== null && debugLastTimeMs !== null
+        ? Math.max(0, (debugLastTimeMs - debugFirstVoicedTimeMs) / 1000)
+        : 0;
     debugEl.textContent =
       `syl/s: ${syl.toFixed(2)} | voiced: ${voiced.toFixed(2)} | ` +
-      `floor: ${diag.noiseFloor.toFixed(4)} | zone: ${debugLastZone} | ` +
-      `fps: ${debugFps.toFixed(1)}`;
+      `env: ${debugEnvelope.toFixed(4)} | thr: ${threshold.toFixed(4)} | ` +
+      `floor: ${diag.noiseFloor.toFixed(4)} | winV: ${winVoiced.toFixed(2)}s | ` +
+      `totV: ${totalVoiced.toFixed(2)}s | since1st: ${sinceFirst.toFixed(2)}s | ` +
+      `zone: ${debugLastZone} | fps: ${debugFps.toFixed(1)}`;
   }
 
   if (import.meta.env.DEV) {
@@ -72,6 +89,8 @@ if (appRoot) {
         state: UiState;
         running: boolean;
         intensity: number;
+        calProgress: number;
+        heardVoice: boolean;
         hint: string | null;
         error: string | null;
       }
@@ -80,6 +99,8 @@ if (appRoot) {
         state: 'idle',
         running: false,
         intensity: 0,
+        calProgress: 0,
+        heardVoice: false,
         hint: null,
         error: null,
       },
@@ -87,6 +108,8 @@ if (appRoot) {
         state: 'requesting',
         running: true,
         intensity: 0,
+        calProgress: 0,
+        heardVoice: false,
         hint: null,
         error: null,
       },
@@ -94,6 +117,8 @@ if (appRoot) {
         state: 'calibrating',
         running: true,
         intensity: 0,
+        calProgress: 0,
+        heardVoice: false,
         hint: null,
         error: null,
       },
@@ -101,6 +126,8 @@ if (appRoot) {
         state: 'calm',
         running: true,
         intensity: 0,
+        calProgress: 1,
+        heardVoice: true,
         hint: null,
         error: null,
       },
@@ -108,6 +135,8 @@ if (appRoot) {
         state: 'brisk',
         running: true,
         intensity: 0.5,
+        calProgress: 1,
+        heardVoice: true,
         hint: null,
         error: null,
       },
@@ -115,6 +144,8 @@ if (appRoot) {
         state: 'rushed',
         running: true,
         intensity: 1,
+        calProgress: 1,
+        heardVoice: true,
         hint: null,
         error: null,
       },
@@ -122,32 +153,115 @@ if (appRoot) {
         state: 'idle',
         running: false,
         intensity: 0,
+        calProgress: 0,
+        heardVoice: false,
         hint: null,
         error:
           'Microphone permission denied. Allow mic access in browser/site settings, then tap to try again.',
       },
-      '8': {
-        state: 'calibrating',
-        running: true,
-        intensity: 0,
-        hint: HINT_MESSAGES['cant-hear-you'],
-        error: null,
-      },
     };
+
+    let devSynthTimer: number | null = null;
+    stopDevSynth = () => {
+      if (devSynthTimer !== null) {
+        window.clearInterval(devSynthTimer);
+        devSynthTimer = null;
+        return true;
+      }
+      return false;
+    };
+
+    function startDevSynth(): void {
+      if (devSynthTimer !== null) {
+        stopDevSynth?.();
+        isListening = false;
+        isRequesting = false;
+        heardVoiceInSession = false;
+        firstFrameTimeMs = null;
+        lastHint = null;
+        announcer.reset();
+        hintEngine.reset();
+        screen.resetVoiceLayer();
+        screen.setCalibrationProgress(0, false);
+        screen.setRunning(false);
+        screen.setState('idle');
+        screen.setIntensity(0);
+        screen.setHint(null);
+        if (debugEl) {
+          debugEl.style.display = 'none';
+        }
+        return;
+      }
+
+      paceEstimator.reset();
+      zoneClassifier.reset();
+      announcer.reset();
+      hintEngine.reset();
+      screen.resetVoiceLayer();
+      firstFrameTimeMs = null;
+      lastHint = null;
+      heardVoiceInSession = false;
+      debugLastSample = null;
+      debugLastTimeMs = null;
+      debugFps = 0;
+      debugEnvelope = 0;
+      debugEnvTimeMs = null;
+      debugFirstVoicedTimeMs = null;
+      isListening = true;
+      isRequesting = false;
+      screen.setError(null);
+      screen.setHint(null);
+      screen.setCalibrationProgress(0, false);
+      screen.setRunning(true);
+      screen.setState('calibrating');
+      screen.setIntensity(0);
+      if (debugEl) {
+        debugEl.style.display = 'block';
+        debugLastZone = 'calibrating';
+        renderDevDebug();
+      }
+
+      let simMs = 0;
+      devSynthTimer = window.setInterval(() => {
+        simMs += 10;
+        // Brief initial ambient room noise (0..350ms), then 4.5 syl/s bursts with pauses
+        let energy = 0.002 + 0.0005 * Math.sin(simMs * 0.07);
+        if (simMs >= 350) {
+          const phrasePosMs = (simMs - 350) % 2800;
+          if (phrasePosMs < 2200) {
+            const periodMs = 222;
+            const phase = (phrasePosMs % periodMs) / periodMs;
+            const bump = Math.sin(Math.PI * phase);
+            energy += 0.125 * bump * bump;
+          }
+        }
+        handleEnergyFrame(energy, simMs);
+      }, 10);
+    }
 
     window.addEventListener('keydown', (event) => {
       if (event.metaKey || event.ctrlKey || event.altKey) {
+        return;
+      }
+      if (event.key === '8') {
+        startDevSynth();
         return;
       }
       const preset = devPresets[event.key];
       if (!preset) {
         return;
       }
+      stopDevSynth?.();
       if (debugEl) {
         debugEl.style.display = 'none';
       }
+      if (!preset.running) {
+        screen.resetVoiceLayer();
+      }
       isListening = preset.running;
       isRequesting = false;
+      heardVoiceInSession = preset.heardVoice;
+      screen.setCalibrationProgress(preset.calProgress, preset.heardVoice);
       screen.setRunning(preset.running);
       screen.setState(preset.state);
       screen.setIntensity(preset.intensity);
@@ -156,11 +270,22 @@ if (appRoot) {
     });
   }
 
-  micSession.onFrame((energy, timeMs) => {
+  function handleEnergyFrame(energy: number, timeMs: number): void {
+    screen.pushVoiceEnergy(energy, timeMs);
+
     const sample = paceEstimator.push(energy, timeMs);
     const zone = zoneClassifier.update(sample, timeMs);
     const intensity = paceToIntensity(sample.syllablesPerSec);
 
+    if (sample.isVoiced || sample.voicedSecTotal > 0) {
+      heardVoiceInSession = true;
+    }
+    const calProgress =
+      DEFAULT_CONFIG.calibrationVoicedSec > 0
+        ? sample.voicedSecTotal / DEFAULT_CONFIG.calibrationVoicedSec
+        : 1;
+
+    screen.setCalibrationProgress(calProgress, heardVoiceInSession);
     screen.setState(zone);
     screen.setIntensity(intensity);
 
@@ -190,6 +315,27 @@ if (appRoot) {
     }
 
     if (import.meta.env.DEV) {
+      if (debugEnvTimeMs === null) {
+        debugEnvelope = Math.max(0, Number.isFinite(energy) ? energy : 0);
+      } else {
+        const envDt = timeMs - debugEnvTimeMs;
+        if (envDt > 0) {
+          if (envDt > DEFAULT_CONFIG.maxFrameGapMs) {
+            debugEnvelope = Math.max(0, Number.isFinite(energy) ? energy : 0);
+          } else {
+            const alphaEnv =
+              1 - Math.exp(-envDt / DEFAULT_CONFIG.envelopeTauMs);
+            const safeE = Math.max(0, Number.isFinite(energy) ? energy : 0);
+            debugEnvelope = debugEnvelope + alphaEnv * (safeE - debugEnvelope);
+          }
+        }
+      }
+      debugEnvTimeMs = timeMs;
+
+      if (sample.isVoiced && debugFirstVoicedTimeMs === null) {
+        debugFirstVoicedTimeMs = timeMs;
+      }
+
       if (debugLastTimeMs !== null) {
         const dt = timeMs - debugLastTimeMs;
         if (dt > 0 && dt <= 500) {
@@ -202,12 +348,16 @@ if (appRoot) {
       debugLastZone = zone;
       renderDevDebug();
     }
-  });
+  }
+
+  micSession.onFrame(handleEnergyFrame);
 
   micSession.onStatus((status: MicStatus) => {
     if (status === 'requesting') {
       isRequesting = true;
       isListening = false;
+      heardVoiceInSession = false;
+      screen.setCalibrationProgress(0, false);
       screen.setError(null);
       screen.setHint(null);
       screen.setRunning(true);
@@ -216,9 +366,12 @@ if (appRoot) {
     } else if (status === 'listening') {
       isRequesting = false;
       isListening = true;
+      heardVoiceInSession = false;
       firstFrameTimeMs = null;
       lastHint = null;
       hintEngine.reset();
+      screen.resetVoiceLayer();
+      screen.setCalibrationProgress(0, false);
       screen.setError(null);
       screen.setHint(null);
       screen.setRunning(true);
@@ -233,10 +386,13 @@ if (appRoot) {
     } else if (status === 'idle' || status === 'stopped') {
       isRequesting = false;
       isListening = false;
+      heardVoiceInSession = false;
       firstFrameTimeMs = null;
       lastHint = null;
       announcer.reset();
       hintEngine.reset();
+      screen.resetVoiceLayer();
+      screen.setCalibrationProgress(0, false);
       screen.setRunning(false);
       screen.setState('idle');
       screen.setIntensity(0);
@@ -246,6 +402,9 @@ if (appRoot) {
         debugLastZone = 'idle';
         debugFps = 0;
         debugLastTimeMs = null;
+        debugEnvelope = 0;
+        debugEnvTimeMs = null;
+        debugFirstVoicedTimeMs = null;
         if (debugEl) {
           debugEl.style.display = 'none';
         }
@@ -253,10 +412,13 @@ if (appRoot) {
     } else {
       isRequesting = false;
       isListening = false;
+      heardVoiceInSession = false;
       firstFrameTimeMs = null;
       lastHint = null;
       announcer.reset();
       hintEngine.reset();
+      screen.resetVoiceLayer();
+      screen.setCalibrationProgress(0, false);
       screen.setRunning(false);
       screen.setState('idle');
       screen.setIntensity(0);
@@ -267,6 +429,9 @@ if (appRoot) {
         debugLastZone = 'idle';
         debugFps = 0;
         debugLastTimeMs = null;
+        debugEnvelope = 0;
+        debugEnvTimeMs = null;
+        debugFirstVoicedTimeMs = null;
         if (debugEl) {
           debugEl.style.display = 'none';
         }
@@ -278,6 +443,24 @@ if (appRoot) {
     if (isRequesting) {
       return;
     }
+    if (stopDevSynth?.()) {
+      isListening = false;
+      heardVoiceInSession = false;
+      firstFrameTimeMs = null;
+      lastHint = null;
+      announcer.reset();
+      hintEngine.reset();
+      screen.resetVoiceLayer();
+      screen.setCalibrationProgress(0, false);
+      screen.setRunning(false);
+      screen.setState('idle');
+      screen.setIntensity(0);
+      screen.setHint(null);
+      if (import.meta.env.DEV && debugEl) {
+        debugEl.style.display = 'none';
+      }
+      return;
+    }
     if (isListening) {
       void micSession.stop();
       return;
@@ -286,12 +469,18 @@ if (appRoot) {
     zoneClassifier.reset();
     announcer.reset();
     hintEngine.reset();
+    screen.resetVoiceLayer();
+    screen.setCalibrationProgress(0, false);
+    heardVoiceInSession = false;
     firstFrameTimeMs = null;
     lastHint = null;
     if (import.meta.env.DEV) {
       debugLastSample = null;
       debugLastTimeMs = null;
       debugFps = 0;
+      debugEnvelope = 0;
+      debugEnvTimeMs = null;
+      debugFirstVoicedTimeMs = null;
     }
     void micSession.start();
   });

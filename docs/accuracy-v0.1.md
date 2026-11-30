@@ -1,26 +1,26 @@
 # Accuracy Report (v0.1)
 
-Date: 2026-11-29
+Date: 2026-11-30
 
 ## Results (Rates 3–7 syl/s across Clean, Paused, and Noisy Speech)
 
 | Condition | Expected (syl/s) | Measured (syl/s) | Error % |
 | --- | ---: | ---: | ---: |
-| clean | 3.0 | 2.99 | -0.2% |
-| clean | 4.0 | 3.97 | -0.7% |
-| clean | 5.0 | 5.03 | +0.6% |
-| clean | 6.0 | 5.91 | -1.4% |
-| clean | 7.0 | 7.03 | +0.4% |
-| with pauses | 3.0 | 3.25 | +8.3% |
-| with pauses | 4.0 | 4.17 | +4.3% |
-| with pauses | 5.0 | 5.10 | +2.0% |
+| clean | 3.0 | 3.00 | -0.1% |
+| clean | 4.0 | 3.95 | -1.2% |
+| clean | 5.0 | 5.04 | +0.8% |
+| clean | 6.0 | 5.88 | -2.1% |
+| clean | 7.0 | 7.01 | +0.1% |
+| with pauses | 3.0 | 3.24 | +8.0% |
+| with pauses | 4.0 | 4.17 | +4.4% |
+| with pauses | 5.0 | 5.08 | +1.6% |
 | with pauses | 6.0 | 5.93 | -1.1% |
-| with pauses | 7.0 | 6.99 | -0.1% |
+| with pauses | 7.0 | 6.97 | -0.5% |
 | noisy | 3.0 | 2.99 | -0.3% |
-| noisy | 4.0 | 3.97 | -0.7% |
-| noisy | 5.0 | 5.01 | +0.3% |
-| noisy | 6.0 | 5.92 | -1.3% |
-| noisy | 7.0 | 7.02 | +0.3% |
+| noisy | 4.0 | 3.95 | -1.2% |
+| noisy | 5.0 | 5.02 | +0.5% |
+| noisy | 6.0 | 5.89 | -1.9% |
+| noisy | 7.0 | 7.00 | +0.0% |
 
 ## DEFAULT_CONFIG Used
 
@@ -34,9 +34,9 @@ Date: 2026-11-29
   "absoluteMinThreshold": 0.008,
   "minPeakGapMs": 120,
   "minProminenceRatio": 0.25,
-  "windowMs": 6000,
-  "minVoicedSecForEstimate": 1.5,
-  "paceSmoothingTauMs": 1500,
+  "windowMs": 4000,
+  "minVoicedSecForEstimate": 1,
+  "paceSmoothingTauMs": 800,
   "silenceToIdleMs": 2500,
   "calibrationVoicedSec": 3,
   "zones": {

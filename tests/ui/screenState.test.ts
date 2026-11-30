@@ -49,7 +49,17 @@ describe('getUiCopy', () => {
 
     expect(getUiCopy('calibrating', true)).toEqual({
       word: 'Listening',
-      subtitle: 'Finding your rhythm...',
+      subtitle: 'Say something...',
+      ariaLabel: 'Stop listening',
+      pressed: true,
+      showHook: false,
+      hookHeadline: IDLE_HOOK_COPY.headline,
+      hookAccent: IDLE_HOOK_COPY.accent,
+    });
+
+    expect(getUiCopy('calibrating', true, false, true)).toEqual({
+      word: 'Listening',
+      subtitle: 'I hear you. Finding your rhythm...',
       ariaLabel: 'Stop listening',
       pressed: true,
       showHook: false,
