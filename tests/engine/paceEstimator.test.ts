@@ -240,6 +240,41 @@ describe('PaceEstimator', () => {
     const reusedOut = runStream(synth.frames, reused);
 
     expect(reusedOut).toEqual(freshOut);
+    expect(reusedOut[reusedOut.length - 1].clarity).toBeGreaterThan(0.7);
+    expect(reusedOut[reusedOut.length - 1].clarityBaseline).toBeGreaterThan(0.7);
+    reused.reset();
+    const afterReset = reused.push(0.002, 0);
+    expect(afterReset.clarity).toBe(0);
+    expect(afterReset.clarityBaseline).toBe(0);
+  });
+
+  it('preserves exact v0.2 pace outputs with clarity tracking enabled (regression)', () => {
+    const estimator = createPaceEstimator();
+    const rates = [3, 4, 5, 6, 7] as const;
+    const expectedSteadyPaces: Record<number, number> = {
+      3: 2.9968544707960163,
+      4: 3.950784585217417,
+      5: 5.038224507069377,
+      6: 5.876420409283194,
+      7: 7.010573635104525,
+    };
+
+    for (const rate of rates) {
+      estimator.reset();
+      const synth = generateSynthSpeech({
+        syllablesPerSec: rate,
+        durationSec: 16,
+        jitterPct: 0.12,
+        amplitudeRange: [0.1, 0.16],
+        noiseLevel: 0.002,
+        seed: 1000 + rate,
+      });
+      const samples = runStream(synth.frames, estimator);
+      const steady = steadyStatePace(samples, 6000);
+      expect(steady).toBeCloseTo(expectedSteadyPaces[rate], 10);
+      expect(samples[samples.length - 1].clarity).toBeGreaterThan(0.65);
+      expect(samples[samples.length - 1].clarityBaseline).toBeGreaterThan(0.65);
+    }
   });
 
   it('processes 10 minutes of 100 Hz frames in well under 1s with bounded window arrays', () => {

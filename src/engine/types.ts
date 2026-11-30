@@ -4,6 +4,8 @@ export interface PaceSample {
   readonly voicedRatio: number;
   readonly isVoiced: boolean;
   readonly voicedSecTotal: number;
+  readonly clarity: number;
+  readonly clarityBaseline: number;
 }
 
 export type PaceZone = 'idle' | 'calibrating' | 'calm' | 'brisk' | 'rushed';

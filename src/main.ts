@@ -57,11 +57,14 @@ if (appRoot) {
       debugFirstVoicedTimeMs !== null && debugLastTimeMs !== null
         ? Math.max(0, (debugLastTimeMs - debugFirstVoicedTimeMs) / 1000)
         : 0;
+    const clarity = debugLastSample ? debugLastSample.clarity : 0;
+    const clarityBase = debugLastSample ? debugLastSample.clarityBaseline : 0;
     debugEl.textContent =
       `syl/s: ${syl.toFixed(2)} | voiced: ${voiced.toFixed(2)} | ` +
       `env: ${debugEnvelope.toFixed(4)} | thr: ${threshold.toFixed(4)} | ` +
       `floor: ${diag.noiseFloor.toFixed(4)} | winV: ${winVoiced.toFixed(2)}s | ` +
       `totV: ${totalVoiced.toFixed(2)}s | since1st: ${sinceFirst.toFixed(2)}s | ` +
+      `clarity: ${clarity.toFixed(2)} | cBase: ${clarityBase.toFixed(2)} | ` +
       `zone: ${debugLastZone} | fps: ${debugFps.toFixed(1)}`;
   }
 
@@ -162,6 +165,7 @@ if (appRoot) {
     };
 
     let devSynthTimer: number | null = null;
+    let devSynthMode: 'clear' | 'mumble' = 'clear';
     stopDevSynth = () => {
       if (devSynthTimer !== null) {
         window.clearInterval(devSynthTimer);
@@ -171,7 +175,11 @@ if (appRoot) {
       return false;
     };
 
-    function startDevSynth(): void {
+    function startDevSynth(mode: 'clear' | 'mumble'): void {
+      if (devSynthTimer !== null && devSynthMode !== mode) {
+        devSynthMode = mode;
+        return;
+      }
       if (devSynthTimer !== null) {
         stopDevSynth?.();
         isListening = false;
@@ -193,6 +201,7 @@ if (appRoot) {
         return;
       }
 
+      devSynthMode = mode;
       paceEstimator.reset();
       zoneClassifier.reset();
       announcer.reset();
@@ -224,15 +233,23 @@ if (appRoot) {
       let simMs = 0;
       devSynthTimer = window.setInterval(() => {
         simMs += 10;
-        // Brief initial ambient room noise (0..350ms), then 4.5 syl/s bursts with pauses
         let energy = 0.002 + 0.0005 * Math.sin(simMs * 0.07);
         if (simMs >= 350) {
-          const phrasePosMs = (simMs - 350) % 2800;
-          if (phrasePosMs < 2200) {
-            const periodMs = 222;
-            const phase = (phrasePosMs % periodMs) / periodMs;
-            const bump = Math.sin(Math.PI * phase);
-            energy += 0.125 * bump * bump;
+          const isMumbleNow = devSynthMode === 'mumble' && simMs >= 3600;
+          if (isMumbleNow) {
+            // Shallow continuous bumps (20-26% peak depth) after clear calibration
+            const periodMs = 200;
+            const phase = ((simMs - 3600) % periodMs) / periodMs;
+            const bump = 0.5 * (1 - Math.cos(2 * Math.PI * phase));
+            energy += 0.095 + 0.03 * bump;
+          } else {
+            const phrasePosMs = (simMs - 350) % 2800;
+            if (phrasePosMs < 2200) {
+              const periodMs = 222;
+              const phase = (phrasePosMs % periodMs) / periodMs;
+              const bump = Math.sin(Math.PI * phase);
+              energy += 0.125 * bump * bump;
+            }
           }
         }
         handleEnergyFrame(energy, simMs);
@@ -244,7 +261,11 @@ if (appRoot) {
         return;
       }
       if (event.key === '8') {
-        startDevSynth();
+        startDevSynth('clear');
+        return;
+      }
+      if (event.key === '9') {
+        startDevSynth('mumble');
         return;
       }
       const preset = devPresets[event.key];
@@ -299,6 +320,9 @@ if (appRoot) {
       noiseFloor: diag.noiseFloor,
       voicedRatio: sample.voicedRatio,
       signalLevel: energy,
+      calibrated: sample.voicedSecTotal >= DEFAULT_CONFIG.calibrationVoicedSec,
+      clarity: sample.clarity,
+      clarityBaseline: sample.clarityBaseline,
     });
 
     if (hint !== lastHint) {

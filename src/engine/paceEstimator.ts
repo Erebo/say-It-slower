@@ -17,45 +17,66 @@ export interface PaceEstimatorWithDiagnostics extends PaceEstimator {
  */
 class TimestampRingBuffer {
   private buf: Float64Array;
+  private depths: Float64Array;
   private head = 0;
   private count = 0;
+  private depthSum = 0;
 
   constructor(initialCapacity = 128) {
     this.buf = new Float64Array(initialCapacity);
+    this.depths = new Float64Array(initialCapacity);
   }
 
   get length(): number {
     return this.count;
   }
 
-  push(value: number): void {
+  get meanDepth(): number {
+    if (this.count === 0) {
+      return 0;
+    }
+    return Math.max(0, Math.min(1, this.depthSum / this.count));
+  }
+
+  push(value: number, depth = 0): void {
     if (this.count === this.buf.length) {
       this.grow();
     }
     const idx = (this.head + this.count) % this.buf.length;
     this.buf[idx] = value;
+    this.depths[idx] = depth;
     this.count++;
+    this.depthSum += depth;
   }
 
   evictOlderThan(cutoffMs: number): void {
     while (this.count > 0 && this.buf[this.head] < cutoffMs) {
+      this.depthSum -= this.depths[this.head];
       this.head = (this.head + 1) % this.buf.length;
       this.count--;
+    }
+    if (this.count === 0 || this.depthSum < 0) {
+      this.depthSum = Math.max(0, this.count === 0 ? 0 : this.depthSum);
     }
   }
 
   clear(): void {
     this.head = 0;
     this.count = 0;
+    this.depthSum = 0;
   }
 
   private grow(): void {
     const nextCap = this.buf.length * 2;
     const next = new Float64Array(nextCap);
+    const nextDepths = new Float64Array(nextCap);
     for (let i = 0; i < this.count; i++) {
-      next[i] = this.buf[(this.head + i) % this.buf.length];
+      const src = (this.head + i) % this.buf.length;
+      next[i] = this.buf[src];
+      nextDepths[i] = this.depths[src];
     }
     this.buf = next;
+    this.depths = nextDepths;
     this.head = 0;
   }
 }
@@ -127,6 +148,37 @@ class VoicedSegmentRingBuffer {
   }
 }
 
+const CLARITY_TAU_MS = 3000;
+const CLARITY_HIST_BINS = 1001;
+
+function computeHistogramMedian(hist: Uint32Array, count: number): number {
+  if (count <= 0) {
+    return 0;
+  }
+  const lowRank = Math.floor((count - 1) / 2);
+  const highRank = Math.floor(count / 2);
+  let cumulative = 0;
+  let lowVal = 0;
+  let foundLow = false;
+
+  for (let bin = 0; bin < hist.length; bin++) {
+    const binCount = hist[bin];
+    if (binCount === 0) {
+      continue;
+    }
+    cumulative += binCount;
+    if (!foundLow && cumulative > lowRank) {
+      lowVal = bin / (CLARITY_HIST_BINS - 1);
+      foundLow = true;
+    }
+    if (cumulative > highRank) {
+      const highVal = bin / (CLARITY_HIST_BINS - 1);
+      return (lowVal + highVal) * 0.5;
+    }
+  }
+  return lowVal;
+}
+
 function sanitizeEnergy(value: number): number {
   if (!Number.isFinite(value) || value < 0) {
     return 0;
@@ -141,6 +193,7 @@ export function createPaceEstimator(
 
   const syllableTimes = new TimestampRingBuffer(128);
   const voicedSegments = new VoicedSegmentRingBuffer(1024);
+  const clarityHist = new Uint32Array(CLARITY_HIST_BINS);
 
   let lastTimeMs: number | null = null;
   let envelope = 0;
@@ -151,6 +204,12 @@ export function createPaceEstimator(
   let voicedSecTotal = 0;
   let smoothedPace = 0;
   let hasPaceEstimate = false;
+
+  let clarity = 0;
+  let hasClarity = false;
+  let clarityBaseline = 0;
+  let baselineFrozen = false;
+  let clarityHistCount = 0;
 
   // Peak-and-valley tracking state
   let seekingPeak = false;
@@ -166,6 +225,8 @@ export function createPaceEstimator(
     voicedRatio: 0,
     isVoiced: false,
     voicedSecTotal: 0,
+    clarity: 0,
+    clarityBaseline: 0,
   };
 
   function resetPeakTracking(energy: number, timeMs: number): void {
@@ -190,6 +251,7 @@ export function createPaceEstimator(
   function reset(): void {
     syllableTimes.clear();
     voicedSegments.clear();
+    clarityHist.fill(0);
     lastTimeMs = null;
     envelope = 0;
     noiseFloor = 0;
@@ -199,6 +261,11 @@ export function createPaceEstimator(
     voicedSecTotal = 0;
     smoothedPace = 0;
     hasPaceEstimate = false;
+    clarity = 0;
+    hasClarity = false;
+    clarityBaseline = 0;
+    baselineFrozen = false;
+    clarityHistCount = 0;
     seekingPeak = false;
     valley = 0;
     runningMax = 0;
@@ -211,6 +278,8 @@ export function createPaceEstimator(
       voicedRatio: 0,
       isVoiced: false,
       voicedSecTotal: 0,
+      clarity: 0,
+      clarityBaseline: 0,
     };
   }
 
@@ -241,6 +310,8 @@ export function createPaceEstimator(
         voicedRatio: 0,
         isVoiced,
         voicedSecTotal: 0,
+        clarity: 0,
+        clarityBaseline: 0,
       };
       return lastSample;
     }
@@ -262,6 +333,8 @@ export function createPaceEstimator(
         voicedRatio: 0,
         isVoiced: false,
         voicedSecTotal,
+        clarity,
+        clarityBaseline,
       };
       return lastSample;
     }
@@ -359,7 +432,12 @@ export function createPaceEstimator(
           lastSyllableTimeMs === null ||
           runningMaxTimeMs - lastSyllableTimeMs >= cfg.minPeakGapMs;
         if (gapOk) {
-          syllableTimes.push(runningMaxTimeMs);
+          const rawDepth =
+            runningMax > 0 ? (runningMax - valley) / runningMax : 0;
+          const depth = Number.isFinite(rawDepth)
+            ? Math.max(0, Math.min(1, rawDepth))
+            : 0;
+          syllableTimes.push(runningMaxTimeMs, depth);
           lastSyllableTimeMs = runningMaxTimeMs;
         }
         seekingPeak = false;
@@ -389,12 +467,46 @@ export function createPaceEstimator(
       }
     }
 
+    // 7. Track read-only clarity from window syllable depths and freeze calibration median
+    if (syllableTimes.length > 0 && isVoiced) {
+      const windowClarity = syllableTimes.meanDepth;
+      if (!hasClarity) {
+        clarity = windowClarity;
+        hasClarity = true;
+      } else {
+        const alphaClarity = 1 - Math.exp(-dt / CLARITY_TAU_MS);
+        clarity = clarity + alphaClarity * (windowClarity - clarity);
+      }
+    }
+
+    if (!baselineFrozen) {
+      if (isVoiced && hasClarity) {
+        const bin = Math.max(
+          0,
+          Math.min(CLARITY_HIST_BINS - 1, Math.round(clarity * (CLARITY_HIST_BINS - 1))),
+        );
+        clarityHist[bin]++;
+        clarityHistCount++;
+      }
+      if (voicedSecTotal >= cfg.calibrationVoicedSec) {
+        baselineFrozen = true;
+        clarityBaseline =
+          clarityHistCount > 0
+            ? computeHistogramMedian(clarityHist, clarityHistCount)
+            : hasClarity
+              ? clarity
+              : 0;
+      }
+    }
+
     lastSample = {
       t: timeMs,
       syllablesPerSec: smoothedPace,
       voicedRatio,
       isVoiced,
       voicedSecTotal,
+      clarity,
+      clarityBaseline,
     };
     return lastSample;
   }

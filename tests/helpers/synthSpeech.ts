@@ -13,6 +13,7 @@ export interface SynthSpeechOptions {
   noiseLevel?: number;
   timestampJitterMs?: number;
   modulationDepth?: number;
+  mumble?: boolean;
   seed?: number;
 }
 
@@ -39,6 +40,7 @@ interface SyllableEvent {
   centerMs: number;
   halfWidthMs: number;
   amplitude: number;
+  depth: number;
 }
 
 /**
@@ -58,6 +60,7 @@ export function generateSynthSpeech(
     noiseLevel = 0.002,
     timestampJitterMs = 0,
     modulationDepth = 1,
+    mumble = false,
     seed = 42,
   } = options;
 
@@ -82,20 +85,31 @@ export function generateSynthSpeech(
     let cursorMs = basePeriodMs * 0.5;
     while (cursorMs < totalMs) {
       const jitterFactor = 1 + (rand() * 2 - 1) * jitterPct;
-      const periodMs = Math.max(80, basePeriodMs * jitterFactor);
+      let periodMs = Math.max(80, basePeriodMs * jitterFactor);
       if (isInSpeechSegment(cursorMs)) {
         const amp =
           amplitudeRange[0] + rand() * (amplitudeRange[1] - amplitudeRange[0]);
-        const halfWidthMs = Math.min(periodMs * 0.48, basePeriodMs * 0.45);
+        const mergePair = mumble && rand() < 0.32;
+        const depth = mumble ? 0.15 + rand() * 0.15 : modulationDepth;
+        const halfWidthMs = mergePair
+          ? Math.min(periodMs * 0.72, basePeriodMs * 0.72)
+          : Math.min(periodMs * 0.48, basePeriodMs * 0.45);
         syllables.push({
           centerMs: cursorMs,
           halfWidthMs,
           amplitude: amp,
+          depth,
         });
+        if (mergePair) {
+          periodMs = Math.max(70, periodMs * 0.65);
+        }
       }
       cursorMs += periodMs;
     }
   }
+
+  const mumbleFloorRatio = 0.78;
+  const effectiveDefaultDepth = mumble ? 1 - mumbleFloorRatio : modulationDepth;
 
   const frames: SynthFrame[] = [];
   const frameCount = Math.floor(totalMs / nominalDtMs);
@@ -124,16 +138,18 @@ export function generateSynthSpeech(
         const dist = Math.abs(timeMs - syl.centerMs);
         if (dist <= syl.halfWidthMs) {
           const bump = 0.5 * (1 + Math.cos((Math.PI * dist) / syl.halfWidthMs));
-          const baseline = syl.amplitude * (1 - modulationDepth);
-          const shaped = baseline + syl.amplitude * modulationDepth * bump;
+          const baseline = syl.amplitude * (1 - syl.depth);
+          const shaped = baseline + syl.amplitude * syl.depth * bump;
           if (shaped > speechEnergy) {
             speechEnergy = shaped;
           }
         }
       }
-      if (modulationDepth < 1 && speechEnergy === 0) {
+      if (effectiveDefaultDepth < 1 && speechEnergy === 0) {
         speechEnergy =
-          (amplitudeRange[0] + amplitudeRange[1]) * 0.5 * (1 - modulationDepth);
+          (amplitudeRange[0] + amplitudeRange[1]) *
+          0.5 *
+          (1 - effectiveDefaultDepth);
       }
     }
 

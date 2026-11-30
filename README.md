@@ -2,6 +2,8 @@
 
 A real-time, on-device speaking-pace mirror built around one feature on one screen: tap once, speak naturally, and watch the glowing ring shift from mint-green to amber if you rush. Your voice never leaves your device.
 
+It measures speech rhythm, not words. Gibberish at a steady rhythm reads as normal pace.
+
 ## Local Development
 
 ```bash

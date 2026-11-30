@@ -19,6 +19,8 @@ function makeSample(
     voicedRatio: isVoiced ? 0.8 : 0,
     isVoiced,
     voicedSecTotal,
+    clarity: 0.85,
+    clarityBaseline: 0.85,
   };
 }
 
