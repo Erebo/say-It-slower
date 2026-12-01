@@ -35,6 +35,7 @@ if (appRoot) {
   }
 
   let debugEl: HTMLPreElement | null = null;
+  let debugVisible = false;
   let debugLastSample: PaceSample | null = null;
   let debugLastZone: PaceZone = 'idle';
   let debugLastTimeMs: number | null = null;
@@ -43,7 +44,6 @@ if (appRoot) {
   let debugEnvTimeMs: number | null = null;
   let debugFirstVoicedTimeMs: number | null = null;
   let debugTimeline: StartupTimeline | null = null;
-  let debugTimelineLine = '';
 
   function formatTimelineLine(tl: StartupTimeline): string {
     const fmt = (v?: number) =>
@@ -69,7 +69,6 @@ if (appRoot) {
     } else if (stage === 't4' && debugTimeline.t4 === undefined) {
       debugTimeline.t4 = now;
     }
-    debugTimelineLine = formatTimelineLine(debugTimeline);
     renderDevDebug();
   }
 
@@ -86,8 +85,18 @@ if (appRoot) {
   let lastHint: HintKind | null = null;
   let stopDevSynth: (() => boolean) | null = null;
 
-  function renderDevDebug(): void {
+  function syncDevReadoutVisibility(): void {
     if (!import.meta.env.DEV || !debugEl) {
+      return;
+    }
+    debugEl.style.display = debugVisible ? 'block' : 'none';
+    if (debugVisible) {
+      renderDevDebug();
+    }
+  }
+
+  function renderDevDebug(): void {
+    if (!import.meta.env.DEV || !debugEl || !debugVisible) {
       return;
     }
     const diag = paceEstimator.getDiagnostics();
@@ -106,7 +115,9 @@ if (appRoot) {
     const clarity = debugLastSample ? debugLastSample.clarity : 0;
     const clarityBase = debugLastSample ? debugLastSample.clarityBaseline : 0;
     const silentMs = debugLastSample?.silentMs ?? 0;
-    const timelineSuffix = debugTimelineLine ? `\n${debugTimelineLine}` : '';
+    const timelineSuffix = debugTimeline
+      ? `\n${formatTimelineLine(debugTimeline)}`
+      : '';
     debugEl.textContent =
       `syl/s: ${syl.toFixed(2)} | voiced: ${voiced.toFixed(2)} | ` +
       `env: ${debugEnvelope.toFixed(4)} | thr: ${threshold.toFixed(4)} | ` +
@@ -119,18 +130,22 @@ if (appRoot) {
 
   if (import.meta.env.DEV) {
     debugEl = document.createElement('pre');
+    debugEl.id = 'dev-readout';
+    debugEl.className = 'dev-readout';
     debugEl.style.position = 'fixed';
-    debugEl.style.top = '44px';
-    debugEl.style.left = '20px';
+    debugEl.style.bottom = '12px';
+    debugEl.style.left = '12px';
+    debugEl.style.zIndex = '10';
     debugEl.style.margin = '0';
-    debugEl.style.padding = '4px 6px';
+    debugEl.style.padding = '6px 8px';
     debugEl.style.fontSize = '11px';
-    debugEl.style.lineHeight = '1.3';
-    debugEl.style.maxWidth = 'calc(100vw - 16px)';
+    debugEl.style.lineHeight = '1.35';
+    debugEl.style.maxWidth = '90vw';
     debugEl.style.whiteSpace = 'pre-wrap';
-    debugEl.style.background = 'rgba(0, 0, 0, 0.72)';
+    debugEl.style.overflowWrap = 'anywhere';
+    debugEl.style.background = 'rgba(6, 8, 12, 0.72)';
     debugEl.style.color = '#e2e8f0';
-    debugEl.style.borderRadius = '4px';
+    debugEl.style.borderRadius = '6px';
     debugEl.style.pointerEvents = 'none';
     debugEl.style.display = 'none';
     document.body.appendChild(debugEl);
@@ -244,9 +259,8 @@ if (appRoot) {
         screen.setState('idle');
         screen.setIntensity(0);
         screen.setHint(null);
-        if (debugEl) {
-          debugEl.style.display = 'none';
-        }
+        debugLastZone = 'idle';
+        renderDevDebug();
         return;
       }
 
@@ -273,11 +287,8 @@ if (appRoot) {
       screen.setRunning(true);
       screen.setState('calibrating');
       screen.setIntensity(0);
-      if (debugEl) {
-        debugEl.style.display = 'block';
-        debugLastZone = 'calibrating';
-        renderDevDebug();
-      }
+      debugLastZone = 'calibrating';
+      renderDevDebug();
 
       let simMs = 0;
       devSynthTimer = window.setInterval(() => {
@@ -309,6 +320,11 @@ if (appRoot) {
       if (event.metaKey || event.ctrlKey || event.altKey) {
         return;
       }
+      if (event.key === 'd' || event.key === 'D') {
+        debugVisible = !debugVisible;
+        syncDevReadoutVisibility();
+        return;
+      }
       if (event.key === '8') {
         startDevSynth('clear');
         return;
@@ -322,9 +338,6 @@ if (appRoot) {
         return;
       }
       stopDevSynth?.();
-      if (debugEl) {
-        debugEl.style.display = 'none';
-      }
       if (!preset.running) {
         screen.resetVoiceLayer();
       }
@@ -337,6 +350,8 @@ if (appRoot) {
       screen.setIntensity(preset.intensity);
       screen.setHint(preset.hint);
       screen.setError(preset.error);
+      debugLastZone = preset.state === 'requesting' ? 'idle' : preset.state;
+      renderDevDebug();
     });
   }
 
@@ -452,14 +467,13 @@ if (appRoot) {
         ) {
           debugTimeline.t7 = now;
         }
-        debugTimelineLine = formatTimelineLine(debugTimeline);
         if (
           !debugTimeline.loggedDone &&
           debugTimeline.t7 !== undefined &&
           debugTimeline.t8 !== undefined
         ) {
           debugTimeline.loggedDone = true;
-          console.info('[startup-timeline]', debugTimelineLine);
+          console.info('[startup-timeline]', formatTimelineLine(debugTimeline));
         }
       }
 
@@ -495,8 +509,7 @@ if (appRoot) {
       screen.setState('calibrating');
       screen.setIntensity(0);
       void wakeLock.acquire();
-      if (import.meta.env.DEV && debugEl) {
-        debugEl.style.display = 'block';
+      if (import.meta.env.DEV) {
         debugLastZone = 'calibrating';
         renderDevDebug();
       }
@@ -522,9 +535,7 @@ if (appRoot) {
         debugEnvelope = 0;
         debugEnvTimeMs = null;
         debugFirstVoicedTimeMs = null;
-        if (debugEl) {
-          debugEl.style.display = 'none';
-        }
+        renderDevDebug();
       }
     } else {
       isRequesting = false;
@@ -549,9 +560,7 @@ if (appRoot) {
         debugEnvelope = 0;
         debugEnvTimeMs = null;
         debugFirstVoicedTimeMs = null;
-        if (debugEl) {
-          debugEl.style.display = 'none';
-        }
+        renderDevDebug();
       }
     }
   });
@@ -573,8 +582,9 @@ if (appRoot) {
       screen.setState('idle');
       screen.setIntensity(0);
       screen.setHint(null);
-      if (import.meta.env.DEV && debugEl) {
-        debugEl.style.display = 'none';
+      if (import.meta.env.DEV) {
+        debugLastZone = 'idle';
+        renderDevDebug();
       }
       return;
     }
@@ -602,7 +612,7 @@ if (appRoot) {
         t0: performance.now(),
         loggedDone: false,
       };
-      debugTimelineLine = formatTimelineLine(debugTimeline);
+      renderDevDebug();
     }
     void micSession.start();
   });
