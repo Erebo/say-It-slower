@@ -243,7 +243,9 @@ describe('PaceEstimator', () => {
 
     expect(reusedOut).toEqual(freshOut);
     expect(reusedOut[reusedOut.length - 1].clarity).toBeGreaterThan(0.7);
-    expect(reusedOut[reusedOut.length - 1].clarityBaseline).toBeGreaterThan(0.7);
+    expect(reusedOut[reusedOut.length - 1].clarityBaseline).toBeGreaterThan(
+      0.7,
+    );
     reused.reset();
     const afterReset = reused.push(0.002, 0);
     expect(afterReset.clarity).toBe(0);
@@ -254,11 +256,11 @@ describe('PaceEstimator', () => {
     const estimator = createPaceEstimator();
     const rates = [3, 4, 5, 6, 7] as const;
     const expectedSteadyPaces: Record<number, number> = {
-      3: 3.004613194088624,
-      4: 3.956630473256245,
-      5: 5.045057928718479,
-      6: 5.88586000873072,
-      7: 7.018787570670689,
+      3: 3.001762800634409,
+      4: 3.949565073507832,
+      5: 5.043635806747049,
+      6: 5.874328501322137,
+      7: 7.009959064948715,
     };
 
     for (const rate of rates) {
@@ -370,8 +372,10 @@ describe('PaceEstimator', () => {
       }> = [];
       let tc = 0.15;
       while (tc < durSec - 0.2) {
-        const dur =
-          Math.min(0.24, Math.max(0.11, (coartWidth / rate) * (0.85 + 0.3 * rand())));
+        const dur = Math.min(
+          0.24,
+          Math.max(0.11, (coartWidth / rate) * (0.85 + 0.3 * rand())),
+        );
         events.push({
           tc,
           dur,
@@ -491,6 +495,64 @@ describe('PaceEstimator', () => {
     expect(diag.voicedWindowLen).toBeLessThanOrEqual(
       Math.ceil(DEFAULT_CONFIG.windowMs / 10) + 5,
     );
+  });
+
+  it('tracks quiet-microphone speech (0.0026–0.0036) in calm rooms without clipping below 0.004', () => {
+    const estimator = createPaceEstimator();
+    const classifier = createZoneClassifier();
+    const quiet = generateSynthSpeech({
+      syllablesPerSec: 4.4,
+      durationSec: 10,
+      amplitudeRange: [0.0026, 0.0036],
+      noiseLevel: 0.00015,
+      seed: 1401,
+    });
+    let zone = 'calibrating';
+    const samples: PaceSample[] = [];
+    for (const f of quiet.frames) {
+      const s = estimator.push(f.energy, f.timeMs);
+      zone = classifier.update(s, f.timeMs);
+      samples.push(s);
+    }
+    const steady = steadyStatePace(samples, 5000);
+    expect(steady).toBeGreaterThan(3.8);
+    expect(steady).toBeLessThanOrEqual(DEFAULT_CONFIG.zones.calmMax);
+    expect(zone).toBe('calm');
+  });
+
+  it('keeps conversational 4.5 syl/s speech calm while detecting rapid acceleration to 6.8 syl/s', () => {
+    const estimator = createPaceEstimator();
+    const classifier = createZoneClassifier();
+    const calmPart = generateSynthSpeech({
+      syllablesPerSec: 4.5,
+      durationSec: 7,
+      amplitudeRange: [0.02, 0.05],
+      noiseLevel: 0.0002,
+      seed: 1402,
+    });
+    const fastPart = generateSynthSpeech({
+      syllablesPerSec: 6.8,
+      durationSec: 6,
+      amplitudeRange: [0.02, 0.05],
+      noiseLevel: 0.0002,
+      seed: 1403,
+    });
+
+    let calmZone = 'calibrating';
+    for (const f of calmPart.frames) {
+      calmZone = classifier.update(
+        estimator.push(f.energy, f.timeMs),
+        f.timeMs,
+      );
+    }
+    expect(calmZone).toBe('calm');
+
+    let fastZone = calmZone;
+    for (const f of fastPart.frames) {
+      const t = 7000 + f.timeMs;
+      fastZone = classifier.update(estimator.push(f.energy, t), t);
+    }
+    expect(fastZone).toBe('rushed');
   });
 
   it.skip('known limitation: very monotone/mumbled speech with shallow dips reduces accuracy', () => {

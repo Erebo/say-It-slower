@@ -20,7 +20,7 @@ Built strictly around **one screen and one job**: no words-per-minute numbers, n
 
 - **Zero Backend, Zero Data Exfiltration**: Audio stays strictly inside transient browser memory. Enforced at the HTTP/HTML boundary via `connect-src 'none'` and `media-src 'none'` CSP headers — `SpeechRecognition` and `MediaRecorder` are never used.
 - **On-Device AudioWorklet DSP**: Runs a `120–1600 Hz` speech-vowel bandpass filter and hop-aligned `10 ms` RMS energy framer off the main thread (`AudioWorkletProcessor`), posting only scalar numbers to the UI thread.
-- **Natural Speech Conditioning**: Rejects plosive pre-bursts, diphthong micro-ripples, and isolated room clicks (`speechEvidenceRunMs: 200 ms` or `>= 2` syllables in `1.2 s`), while tracking fast co-articulated speech (`6.5–7.2 syl/s`) and quiet/loud speakers (`0.004` adaptive hysteresis floor).
+- **Natural Speech Conditioning**: Rejects plosive pre-bursts, diphthong micro-ripples, and isolated room clicks (`speechEvidenceRunMs: 200 ms` or `>= 2` syllables in `1.2 s`), while tracking fast co-articulated speech (`6.5–7.2 syl/s`) and quiet/loud speakers (`0.002` adaptive hysteresis floor).
 - **Luxury Watch-Dial Craft**: Self-hosted Latin typography (`Fraunces` + `Plus Jakarta Sans`, `51.4 KiB` / `52.6 kB` total `.woff2`), outer hairline bezel, sapphire glass specular face, 60 idle dial ticks transitioning to 96 radial voice wave bars, subtle ambient tinting, static inline SVG micro-grain, `prefers-reduced-motion`, and `forced-colors` support.
 - **Offline-First PWA**: Build-time plugin generates a deterministic FNV-1a hashed `sw.js` that precaches the entire app shell and fonts and serves strictly cache-only offline (`0` background `fetch()` calls).
 - **Accessible by Default**: Single `<main>` landmark, one `<h1>`, polite debounced screen-reader status announcements (`aria-live="polite"`), non-blocking Screen Wake Lock during active listening, and verified WCAG contrast (`>= 7:1` primary, `>= 4.5:1` secondary, `>= 3:1` ring graphics).
@@ -154,17 +154,17 @@ stateDiagram-v2
   idle_error --> requesting: Tap Ring Retry
 
   requesting --> calibrating: Stream Active ("Listening / Say something...")
-  calibrating --> calibrating: Voiced >= 1.0 s -> Provisional Pace ("Still finding your rhythm...")
-  calibrating --> calm: calibrationVoicedSec >= 3.0 s & pace <= 4.8 syl/s
-  calibrating --> brisk: calibrationVoicedSec >= 3.0 s & 4.8 < pace < 6.1
+  calibrating --> calibrating: Voiced >= 1.1 s -> Provisional Pace ("Still finding your rhythm...")
+  calibrating --> calm: calibrationVoicedSec >= 3.0 s & pace <= 5.05 syl/s
+  calibrating --> brisk: calibrationVoicedSec >= 3.0 s & 5.05 < pace < 6.1
   calibrating --> rushed: calibrationVoicedSec >= 3.0 s & pace >= 6.1 syl/s
 
-  calm --> brisk: pace > 4.8 (after minDwellMs 1.2 s)
-  brisk --> calm: pace <= 4.5 (hysteresis 0.3, minDwellMs 1.2 s)
+  calm --> brisk: pace > 5.05 (after minDwellMs 1.2 s)
+  brisk --> calm: pace <= 4.70 (hysteresis 0.35, minDwellMs 1.2 s)
   brisk --> rushed: pace >= 6.1 (after minDwellMs 1.2 s)
-  rushed --> brisk: pace <= 5.8 (hysteresis 0.3, minDwellMs 1.2 s)
+  rushed --> brisk: pace <= 5.75 (hysteresis 0.35, minDwellMs 1.2 s)
   calm --> rushed: pace >= 6.1 (after minDwellMs 1.2 s)
-  rushed --> calm: pace <= 4.5 (after minDwellMs 1.2 s)
+  rushed --> calm: pace <= 4.70 (after minDwellMs 1.2 s)
 
   calm --> idle_pause: No speech evidence >= 2.5 s ("Listening / Pauses are good.")
   brisk --> idle_pause: No speech evidence >= 2.5 s ("Listening / Pauses are good.")
@@ -176,9 +176,9 @@ stateDiagram-v2
     Isolated <200 ms clicks ignored
   end note
 
-  idle_pause --> calm: Fresh speech >= 1.0 s (pace <= 4.8)
-  idle_pause --> brisk: Fresh speech >= 1.0 s (4.8 < pace < 6.1)
-  idle_pause --> rushed: Fresh speech >= 1.0 s (pace >= 6.1)
+  idle_pause --> calm: Fresh speech >= 1.1 s (pace <= 5.05)
+  idle_pause --> brisk: Fresh speech >= 1.1 s (5.05 < pace < 6.1)
+  idle_pause --> rushed: Fresh speech >= 1.1 s (pace >= 6.1)
 
   calibrating --> idle_pre: User taps stop
   calm --> idle_pre: User taps stop
@@ -201,30 +201,30 @@ stateDiagram-v2
 
 1. **Envelope Smoothing**: Exponentially smooths `10 ms` RMS frames (`envelopeTauMs = 17 ms`).
 2. **Adaptive Noise Floor**: Rises slowly toward steady noise (`noiseFloorRiseTauMs = 4000 ms`, paused for `1000 ms` after genuine syllable peaks so inter-syllable valleys don't drag the floor upward) and drops rapidly when rooms quiet (`noiseFloorFallTauMs = 150 ms`).
-3. **Hysteresis VAD & Dip Bridging**: Uses `voiceOnRatio = 3.0`, `voiceOffRatio = 2.1`, and low-floor hysteresis scaled cleanly below `absoluteMinThreshold = 0.004` (`off = 0.0028`). Unvoiced dips up to `max(280 ms, round(minPeakGapMs * 2.6))` (`280 ms`) inside clauses are bridged smoothly without merging longer pauses (`>= 0.8 s`).
-4. **Two-Phase Prominence Peak Detector**: Counts confirmed peaks above local valley with refractory gap `minPeakGapMs = 92 ms` and prominence `max(0.17 * onThreshold, 0.17 * 0.7 * max(envelope, 0.55 * recentPeakEnvelope))`.
+3. **Hysteresis VAD & Dip Bridging**: Uses `voiceOnRatio = 3.0`, `voiceOffRatio = 2.1`, and low-floor hysteresis scaled cleanly below `absoluteMinThreshold = 0.002` (`off = 0.0014`). Unvoiced dips up to `max(280 ms, round(minPeakGapMs * 2.6))` (`280 ms`) inside clauses are bridged smoothly without merging longer pauses (`>= 0.8 s`).
+4. **Two-Phase Prominence Peak Detector**: Counts confirmed peaks above local valley with refractory gap `minPeakGapMs = 104 ms` and prominence `max(0.18 * onThreshold, 0.18 * 0.7 * max(envelope, 0.55 * recentPeakEnvelope))`.
 5. **Read-Only Clarity Tracking**: Tracks smoothed peak depth `(peak - valley) / peak` (`tau = 3000 ms`) and freezes the speaker's `clarityBaseline` median after `calibrationVoicedSec = 3 s` for `unclear-speech` hints (triggers below `0.6 * clarityBaseline`, clears at `0.75 * clarityBaseline`).
 6. **Speech Evidence & Stale Reset**: Counts speech evidence only on continuous raw-voiced runs `>= 200 ms` (`speechEvidenceRunMs`) or `>= 2` confirmed syllables within `1200 ms`. Isolated `<200 ms` clicks do not reset `silenceToIdleMs`; after `2500 ms` without speech evidence, the window and smoothed pace reset cleanly while keeping `noiseFloor`, calibration progress, and `clarityBaseline`.
 
 ### Verified Default Configuration (`DEFAULT_CONFIG`)
 
-| Parameter                               |        Default | Role                                                             |
-| --------------------------------------- | -------------: | ---------------------------------------------------------------- |
-| `envelopeTauMs`                         |           `17` | Frame RMS smoothing time constant (`ms`)                         |
-| `noiseFloorRiseTauMs` / `FallTauMs`     | `4000` / `150` | Asymmetric adaptive room noise floor (`ms`)                      |
-| `voiceOnRatio` / `voiceOffRatio`        |  `3.0` / `2.1` | Noise-floor VAD multipliers                                      |
-| `absoluteMinThreshold`                  |        `0.004` | Floor for quiet microphones (`off` scales to `0.0028`)           |
-| `minPeakGapMs`                          |           `92` | Minimum refractory interval between syllables (`ms`)             |
-| `minProminenceRatio`                    |         `0.17` | Minimum valley-to-peak prominence fraction                       |
-| `windowMs`                              |         `4000` | Sliding window for `syllablesPerSec` & `voicedRatio` (`ms`)      |
-| `minVoicedSecForEstimate`               |          `1.0` | Minimum voiced window required before pace output (`s`)          |
-| `paceSmoothingTauMs`                    |          `800` | Exponential smoothing constant on output pace (`ms`)             |
-| `silenceToIdleMs`                       |         `2500` | Silence duration without speech evidence to go idle (`ms`)       |
-| `speechEvidenceRunMs`                   |          `200` | Minimum continuous voiced run to reset silence timer (`ms`)      |
-| `calibrationVoicedSec`                  |            `3` | Cumulative voiced speech before calibration completes (`s`)      |
-| `zones.calmMax` / `zones.rushedMin`     |  `4.8` / `6.1` | Zone boundaries (`syl/s`: `calm <= 4.8 < brisk < 6.1 <= rushed`) |
-| `zones.hysteresis` / `zones.minDwellMs` | `0.3` / `1200` | Anti-flicker margin (`syl/s`) and dwell timer (`ms`)             |
-| `maxFrameGapMs`                         |          `500` | Gap above which the sliding window resets safely (`ms`)          |
+| Parameter                               |         Default | Role                                                              |
+| --------------------------------------- | --------------: | ----------------------------------------------------------------- |
+| `envelopeTauMs`                         |            `17` | Frame RMS smoothing time constant (`ms`)                          |
+| `noiseFloorRiseTauMs` / `FallTauMs`     |  `4000` / `150` | Asymmetric adaptive room noise floor (`ms`)                       |
+| `voiceOnRatio` / `voiceOffRatio`        |   `3.0` / `2.1` | Noise-floor VAD multipliers                                       |
+| `absoluteMinThreshold`                  |         `0.002` | Floor for quiet microphones (`off` scales to `0.0014`)            |
+| `minPeakGapMs`                          |           `104` | Minimum refractory interval between syllables (`ms`)              |
+| `minProminenceRatio`                    |          `0.18` | Minimum valley-to-peak prominence fraction                        |
+| `windowMs`                              |          `3400` | Sliding window for `syllablesPerSec` & `voicedRatio` (`ms`)       |
+| `minVoicedSecForEstimate`               |           `1.1` | Minimum voiced window required before pace output (`s`)           |
+| `paceSmoothingTauMs`                    |           `600` | Exponential smoothing constant on output pace (`ms`)              |
+| `silenceToIdleMs`                       |          `2500` | Silence duration without speech evidence to go idle (`ms`)        |
+| `speechEvidenceRunMs`                   |           `200` | Minimum continuous voiced run to reset silence timer (`ms`)       |
+| `calibrationVoicedSec`                  |             `3` | Cumulative voiced speech before calibration completes (`s`)       |
+| `zones.calmMax` / `zones.rushedMin`     |  `5.05` / `6.1` | Zone boundaries (`syl/s`: `calm <= 5.05 < brisk < 6.1 <= rushed`) |
+| `zones.hysteresis` / `zones.minDwellMs` | `0.35` / `1200` | Anti-flicker margin (`syl/s`) and dwell timer (`ms`)              |
+| `maxFrameGapMs`                         |           `500` | Gap above which the sliding window resets safely (`ms`)           |
 
 ---
 

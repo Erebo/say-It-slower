@@ -315,7 +315,10 @@ export function createPaceEstimator(
     if (lastTimeMs === null) {
       lastTimeMs = timeMs;
       envelope = energy;
-      noiseFloor = Math.min(energy, cfg.absoluteMinThreshold / 2.0);
+      noiseFloor = Math.min(
+        energy,
+        Math.max(0.002, cfg.absoluteMinThreshold / 2.0),
+      );
       const onThreshold = Math.max(
         cfg.absoluteMinThreshold,
         noiseFloor * cfg.voiceOnRatio,
@@ -570,7 +573,10 @@ export function createPaceEstimator(
       if (isVoiced && hasClarity) {
         const bin = Math.max(
           0,
-          Math.min(CLARITY_HIST_BINS - 1, Math.round(clarity * (CLARITY_HIST_BINS - 1))),
+          Math.min(
+            CLARITY_HIST_BINS - 1,
+            Math.round(clarity * (CLARITY_HIST_BINS - 1)),
+          ),
         );
         clarityHist[bin]++;
         clarityHistCount++;
