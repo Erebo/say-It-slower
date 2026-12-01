@@ -1,6 +1,6 @@
 # Accuracy Report (v0.2)
 
-Date: 2026-11-30
+Date: 2026-12-01
 
 ## Results (Rates 3–7 syl/s across Clean, Paused, and Noisy Speech)
 
@@ -38,6 +38,7 @@ Date: 2026-11-30
   "minVoicedSecForEstimate": 1,
   "paceSmoothingTauMs": 800,
   "silenceToIdleMs": 2500,
+  "speechEvidenceRunMs": 200,
   "calibrationVoicedSec": 3,
   "zones": {
     "calmMax": 4.5,

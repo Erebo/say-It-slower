@@ -105,6 +105,7 @@ if (appRoot) {
         : 0;
     const clarity = debugLastSample ? debugLastSample.clarity : 0;
     const clarityBase = debugLastSample ? debugLastSample.clarityBaseline : 0;
+    const silentMs = debugLastSample?.silentMs ?? 0;
     const timelineSuffix = debugTimelineLine ? `\n${debugTimelineLine}` : '';
     debugEl.textContent =
       `syl/s: ${syl.toFixed(2)} | voiced: ${voiced.toFixed(2)} | ` +
@@ -112,6 +113,7 @@ if (appRoot) {
       `floor: ${diag.noiseFloor.toFixed(4)} | winV: ${winVoiced.toFixed(2)}s | ` +
       `totV: ${totalVoiced.toFixed(2)}s | since1st: ${sinceFirst.toFixed(2)}s | ` +
       `clarity: ${clarity.toFixed(2)} | cBase: ${clarityBase.toFixed(2)} | ` +
+      `silentMs: ${Math.round(silentMs)} | ` +
       `zone: ${debugLastZone} | fps: ${debugFps.toFixed(1)}${timelineSuffix}`;
   }
 

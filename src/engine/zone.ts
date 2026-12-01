@@ -89,8 +89,10 @@ export function createZoneClassifier(
   }
 
   function update(sample: PaceSample, timeMs: number): PaceZone {
+    const hasSpeechEvidence = sample.speechEvidence ?? sample.isVoiced;
+
     if (!hasCalibrated) {
-      if (sample.isVoiced) {
+      if (hasSpeechEvidence) {
         lastVoicedTimeMs = timeMs;
       }
       if (sample.voicedSecTotal >= cfg.calibrationVoicedSec) {
@@ -102,7 +104,7 @@ export function createZoneClassifier(
       return 'calibrating';
     }
 
-    if (sample.isVoiced) {
+    if (hasSpeechEvidence) {
       lastVoicedTimeMs = timeMs;
     } else {
       if (lastVoicedTimeMs === null) {
@@ -110,6 +112,9 @@ export function createZoneClassifier(
       }
       if (timeMs - lastVoicedTimeMs >= cfg.silenceToIdleMs) {
         if (currentZone !== 'idle') {
+          if (timeMs - lastZoneChangeMs < cfg.zones.minDwellMs) {
+            return currentZone;
+          }
           currentZone = 'idle';
           lastZoneChangeMs = timeMs;
         }
@@ -117,7 +122,16 @@ export function createZoneClassifier(
       }
     }
 
-    if (currentZone === 'idle' || currentZone === 'calibrating') {
+    if (currentZone === 'calibrating') {
+      currentZone = classifyDirect(sample.syllablesPerSec, cfg);
+      lastZoneChangeMs = timeMs;
+      return currentZone;
+    }
+
+    if (currentZone === 'idle') {
+      if (!hasSpeechEvidence || sample.syllablesPerSec <= 0) {
+        return 'idle';
+      }
       currentZone = classifyDirect(sample.syllablesPerSec, cfg);
       lastZoneChangeMs = timeMs;
       return currentZone;

@@ -150,6 +150,8 @@ class VoicedSegmentRingBuffer {
 
 const CLARITY_TAU_MS = 3000;
 const CLARITY_HIST_BINS = 1001;
+const SYLLABLE_EVIDENCE_WINDOW_MS = 1200;
+const EVIDENCE_GAP_RESET_MS = 400;
 
 function computeHistogramMedian(hist: Uint32Array, count: number): number {
   if (count <= 0) {
@@ -201,6 +203,11 @@ export function createPaceEstimator(
   let rawVoiced = false;
   let isVoiced = false;
   let pendingSilenceMs = 0;
+  let rawVoicedRunMs = 0;
+  let rawUnvoicedRunMs = 0;
+  let evidencePrevSyllableTimeMs: number | null = null;
+  let lastSpeechEvidenceTimeMs: number | null = null;
+  let silenceResetApplied = false;
   let voicedSecTotal = 0;
   let smoothedPace = 0;
   let hasPaceEstimate = false;
@@ -228,6 +235,8 @@ export function createPaceEstimator(
     voicedSecTotal: 0,
     clarity: 0,
     clarityBaseline: 0,
+    speechEvidence: false,
+    silentMs: 0,
   };
 
   function resetPeakTracking(energy: number, timeMs: number): void {
@@ -243,6 +252,9 @@ export function createPaceEstimator(
     rawVoiced = false;
     isVoiced = false;
     pendingSilenceMs = 0;
+    rawVoicedRunMs = 0;
+    rawUnvoicedRunMs = 0;
+    evidencePrevSyllableTimeMs = null;
     envelope = energy;
     recentPeakEnvelope = energy;
     lastSyllableTimeMs = null;
@@ -260,6 +272,11 @@ export function createPaceEstimator(
     rawVoiced = false;
     isVoiced = false;
     pendingSilenceMs = 0;
+    rawVoicedRunMs = 0;
+    rawUnvoicedRunMs = 0;
+    evidencePrevSyllableTimeMs = null;
+    lastSpeechEvidenceTimeMs = null;
+    silenceResetApplied = false;
     voicedSecTotal = 0;
     smoothedPace = 0;
     hasPaceEstimate = false;
@@ -283,6 +300,8 @@ export function createPaceEstimator(
       voicedSecTotal: 0,
       clarity: 0,
       clarityBaseline: 0,
+      speechEvidence: false,
+      silentMs: 0,
     };
   }
 
@@ -315,6 +334,8 @@ export function createPaceEstimator(
         voicedSecTotal: 0,
         clarity: 0,
         clarityBaseline: 0,
+        speechEvidence: false,
+        silentMs: 0,
       };
       return lastSample;
     }
@@ -330,6 +351,15 @@ export function createPaceEstimator(
     if (dt > cfg.maxFrameGapMs) {
       // Keep noiseFloor & voicedSecTotal, reset sliding window and peak state
       resetWindowState(energy, timeMs);
+      const gapSilentMs =
+        lastSpeechEvidenceTimeMs === null
+          ? 0
+          : Math.max(0, timeMs - lastSpeechEvidenceTimeMs);
+      if (gapSilentMs >= cfg.silenceToIdleMs) {
+        smoothedPace = 0;
+        hasPaceEstimate = false;
+        silenceResetApplied = true;
+      }
       lastSample = {
         t: timeMs,
         syllablesPerSec: smoothedPace,
@@ -338,6 +368,8 @@ export function createPaceEstimator(
         voicedSecTotal,
         clarity,
         clarityBaseline,
+        speechEvidence: false,
+        silentMs: gapSilentMs,
       };
       return lastSample;
     }
@@ -382,6 +414,8 @@ export function createPaceEstimator(
     // inflating burst ends when real pauses occur.
     const bridgeMaxMs = Math.max(250, cfg.minPeakGapMs * 2);
     if (rawVoiced) {
+      rawVoicedRunMs += dt;
+      rawUnvoicedRunMs = 0;
       if (pendingSilenceMs > 0 && pendingSilenceMs <= bridgeMaxMs) {
         voicedSegments.push(timeMs, pendingSilenceMs);
         voicedSecTotal += pendingSilenceMs / 1000;
@@ -390,11 +424,18 @@ export function createPaceEstimator(
       isVoiced = true;
       voicedSegments.push(timeMs, dt);
       voicedSecTotal += dt / 1000;
-    } else if (isVoiced) {
-      pendingSilenceMs += dt;
-      if (pendingSilenceMs > bridgeMaxMs) {
-        isVoiced = false;
-        pendingSilenceMs = 0;
+    } else {
+      rawVoicedRunMs = 0;
+      rawUnvoicedRunMs += dt;
+      if (rawUnvoicedRunMs >= EVIDENCE_GAP_RESET_MS) {
+        evidencePrevSyllableTimeMs = null;
+      }
+      if (isVoiced) {
+        pendingSilenceMs += dt;
+        if (pendingSilenceMs > bridgeMaxMs) {
+          isVoiced = false;
+          pendingSilenceMs = 0;
+        }
       }
     }
 
@@ -410,6 +451,7 @@ export function createPaceEstimator(
       cfg.minProminenceRatio * 0.5 * refEnv,
     );
 
+    let pairEvidence = false;
     if (!seekingPeak) {
       if (envelope < valley) {
         valley = envelope;
@@ -446,6 +488,14 @@ export function createPaceEstimator(
           if (depth >= 0.26) {
             lastFloorGateTimeMs = runningMaxTimeMs;
           }
+          if (
+            evidencePrevSyllableTimeMs !== null &&
+            runningMaxTimeMs - evidencePrevSyllableTimeMs <=
+              SYLLABLE_EVIDENCE_WINDOW_MS
+          ) {
+            pairEvidence = true;
+          }
+          evidencePrevSyllableTimeMs = runningMaxTimeMs;
         }
         seekingPeak = false;
         valley = envelope;
@@ -454,10 +504,40 @@ export function createPaceEstimator(
       }
     }
 
-    // 5. Evict old entries from sliding window
+    // Speech evidence: >= 200ms continuous voiced run or >= 2 confirmed syllables within 1.2s.
+    const speechEvidence =
+      rawVoicedRunMs >= cfg.speechEvidenceRunMs || pairEvidence;
+    if (speechEvidence) {
+      lastSpeechEvidenceTimeMs = timeMs;
+      silenceResetApplied = false;
+    }
+    const silentMs =
+      lastSpeechEvidenceTimeMs === null
+        ? 0
+        : Math.max(0, timeMs - lastSpeechEvidenceTimeMs);
+
+    // 5. Evict old entries from sliding window (and clear stale pace/window after silenceToIdleMs)
     const cutoffMs = timeMs - cfg.windowMs;
     syllableTimes.evictOlderThan(cutoffMs);
     voicedSegments.evictOlderThan(cutoffMs);
+
+    if (!speechEvidence && silentMs >= cfg.silenceToIdleMs) {
+      if (!silenceResetApplied) {
+        syllableTimes.clear();
+        voicedSegments.clear();
+        smoothedPace = 0;
+        hasPaceEstimate = false;
+        silenceResetApplied = true;
+      } else if (
+        !rawVoiced &&
+        !isVoiced &&
+        (voicedSegments.length > 0 || syllableTimes.length > 0)
+      ) {
+        // Discard isolated sub-evidence click/blip once its bridged tail ends during idle silence
+        syllableTimes.clear();
+        voicedSegments.clear();
+      }
+    }
 
     const voicedSecInWindow = voicedSegments.totalMs / 1000;
     const voicedRatio = Math.min(1, voicedSegments.totalMs / cfg.windowMs);
@@ -514,6 +594,8 @@ export function createPaceEstimator(
       voicedSecTotal,
       clarity,
       clarityBaseline,
+      speechEvidence,
+      silentMs,
     };
     return lastSample;
   }

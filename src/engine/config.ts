@@ -34,6 +34,8 @@ export interface EngineConfig {
   readonly paceSmoothingTauMs: number;
   /** Continuous unvoiced duration in ms before zone transitions to idle. */
   readonly silenceToIdleMs: number;
+  /** Minimum continuous raw-voiced run in ms required to count as speech evidence (ignoring isolated clicks/blips). */
+  readonly speechEvidenceRunMs: number;
   /** Cumulative voiced seconds required to complete initial calibration. */
   readonly calibrationVoicedSec: number;
   /** Pace zone boundaries, hysteresis, and dwell configuration. */
@@ -59,6 +61,7 @@ export const DEFAULT_CONFIG: EngineConfig = Object.freeze({
   minVoicedSecForEstimate: 1.0,
   paceSmoothingTauMs: 800,
   silenceToIdleMs: 2500,
+  speechEvidenceRunMs: 200,
   calibrationVoicedSec: 3,
   zones: Object.freeze({
     calmMax: 4.5,

@@ -90,3 +90,17 @@ All experiments below used the deterministic synthetic-speech generator (`tests/
   - Tap to `"Listening"`: `406.0 ms -> 249.0 ms` (fresh), `368.6 ms -> 218.7 ms` (repeat), `157.5–342 ms -> 226.0 ms` (granted reload, `< 300 ms`).
   - First speech to first pace reading (`t6 -> t8`): `~1.50–1.52 s -> ~0.98–1.00 s`.
   - First speech to first zone shown (`t6 -> t7`): `~3.01–3.04 s -> ~0.98–1.00 s` (`> 2 s` faster).
+
+## Iteration 8 — Task 8.8 Stale Zone & Stale Pace After Speech Stops (`src/engine/paceEstimator.ts`, `src/engine/zone.ts`, `src/engine/config.ts`)
+
+- **Problem**: After stopping speech in a real room, the UI kept showing the previous pace zone (`"A little quick"`, `syl/s` frozen at `5.17`, `winV` decaying to `0.09 s < minVoicedSecForEstimate`) instead of returning to `"Listening"` / `"Pauses are good."` after ~`2.5 s` (`silenceToIdleMs`).
+- **Root Causes**:
+  1. `zone.ts` reset its `silenceToIdleMs` timer on any `sample.isVoiced` frame. With `absoluteMinThreshold: 0.005` (lowered from `0.008` in Iteration 6 for quiet mics) and the `250 ms` dip bridge in `paceEstimator.ts`, an isolated `60 ms` click or breath every `1.5 s` held `isVoiced = true` for `~300 ms` and repeatedly reset `silenceToIdleMs`.
+  2. When voiced time in the `4 s` window fell below `minVoicedSecForEstimate` (`1.0 s`), `paceEstimator.ts` kept emitting the previous `smoothedPace` indefinitely—even across long silence—and carried it forward when new speech began.
+- **Changes**:
+  - Added `speechEvidenceRunMs: 200` (`DEFAULT_CONFIG`), requiring either a continuous raw-voiced run `>= 200 ms` or `>= 2` confirmed syllables within `1200 ms` (without crossing a `>= 400 ms` unvoiced gap) to count as `speechEvidence` and emit `silentMs`.
+  - `zone.ts` uses `sample.speechEvidence ?? sample.isVoiced` for `silenceToIdleMs`, preserves `minDwellMs` anti-flicker, and stays `'idle'` on resume until `minVoicedSecForEstimate` produces a fresh reading (`syllablesPerSec > 0`).
+  - Once `silentMs >= silenceToIdleMs`, `paceEstimator.ts` clears `smoothedPace`, `syllableTimes`, and `voicedSegments` (plus orphan post-idle sub-evidence clicks) while keeping `noiseFloor`, `voicedSecTotal` (calibration state), and `clarityBaseline`.
+- **Verification**:
+  - Before fix: `6 syl/s` (`8 s`) + `60 ms` blips every `1.5 s` (`15 s`) stayed stuck in `'rushed'` at `6.45 syl/s` through `t = 23 s`. After fix: goes `'idle'` (`"Listening"` / `"Pauses are good."`) at `t = 10.5 s` (`sil = 2550 ms`, `syl/s = 0.00`, `winV = 0.00 s`) and stays idle across all blips.
+  - `npm run accuracy`: clean (`-1.9% .. +0.9%`), paused (`-0.2% .. +8.7%`), and noisy (`-1.7% .. +0.6%`) are bit-for-bit identical to Iteration 7.
