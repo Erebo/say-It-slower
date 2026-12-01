@@ -10,7 +10,8 @@
     "test": "vitest run",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
-    "accuracy": "node scripts/accuracy.ts"
+    "accuracy": "node scripts/accuracy.ts",
+    "replay": "node scripts/replay.ts"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

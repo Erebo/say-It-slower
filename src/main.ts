@@ -1,5 +1,9 @@
 import './ui/styles.css';
-import { createMicSession, type MicStatus } from './audio/micSession.ts';
+import {
+  createMicSession,
+  type AudioContextLike,
+  type MicStatus,
+} from './audio/micSession.ts';
 import { createWakeLockManager } from './audio/wakeLock.ts';
 import {
   DEFAULT_CONFIG,
@@ -44,6 +48,9 @@ if (appRoot) {
   let debugEnvTimeMs: number | null = null;
   let debugFirstVoicedTimeMs: number | null = null;
   let debugTimeline: StartupTimeline | null = null;
+  let debugSampleRateHz = 48000;
+  let debugRecording = false;
+  let debugRecordedFrames: Array<[number, number]> = [];
 
   function formatTimelineLine(tl: StartupTimeline): string {
     const fmt = (v?: number) =>
@@ -73,7 +80,20 @@ if (appRoot) {
   }
 
   const micSession = createMicSession(
-    import.meta.env.DEV ? { onDebugStage: recordDebugStage } : undefined,
+    import.meta.env.DEV
+      ? {
+          onDebugStage: recordDebugStage,
+          ...(typeof AudioContext !== 'undefined'
+            ? {
+                createAudioContext: () => {
+                  const ctx = new AudioContext();
+                  debugSampleRateHz = ctx.sampleRate;
+                  return ctx as unknown as AudioContextLike;
+                },
+              }
+            : {}),
+        }
+      : undefined,
   );
   const wakeLock = createWakeLockManager();
   void micSession.prewarm();
@@ -115,6 +135,9 @@ if (appRoot) {
     const clarity = debugLastSample ? debugLastSample.clarity : 0;
     const clarityBase = debugLastSample ? debugLastSample.clarityBaseline : 0;
     const silentMs = debugLastSample?.silentMs ?? 0;
+    const recSuffix = debugRecording
+      ? ` | rec: ON (${debugRecordedFrames.length})`
+      : '';
     const timelineSuffix = debugTimeline
       ? `\n${formatTimelineLine(debugTimeline)}`
       : '';
@@ -125,7 +148,7 @@ if (appRoot) {
       `totV: ${totalVoiced.toFixed(2)}s | since1st: ${sinceFirst.toFixed(2)}s | ` +
       `clarity: ${clarity.toFixed(2)} | cBase: ${clarityBase.toFixed(2)} | ` +
       `silentMs: ${Math.round(silentMs)} | ` +
-      `zone: ${debugLastZone} | fps: ${debugFps.toFixed(1)}${timelineSuffix}`;
+      `zone: ${debugLastZone} | fps: ${debugFps.toFixed(1)}${recSuffix}${timelineSuffix}`;
   }
 
   if (import.meta.env.DEV) {
@@ -149,6 +172,55 @@ if (appRoot) {
     debugEl.style.pointerEvents = 'none';
     debugEl.style.display = 'none';
     document.body.appendChild(debugEl);
+
+    function toggleDevRecorder(): void {
+      if (!debugRecording) {
+        debugRecordedFrames = [];
+        debugRecording = true;
+        console.info('[dev-recorder] Recording raw worklet frames started.');
+        renderDevDebug();
+        return;
+      }
+
+      debugRecording = false;
+      const frames = debugRecordedFrames;
+      debugRecordedFrames = [];
+      renderDevDebug();
+
+      const rawLabel = window.prompt(
+        'Recording label (e.g. bn-fast-62-8, silence-room):',
+        'sample',
+      );
+      if (rawLabel === null) {
+        console.info('[dev-recorder] Recording discarded.');
+        return;
+      }
+
+      const trimmed = rawLabel.trim();
+      const label = (trimmed || 'sample').replace(/\.json$/i, '') || 'sample';
+      const safeFilename =
+        label.replace(/[^a-zA-Z0-9._-]+/g, '-').replace(/^-+|-+$/g, '') ||
+        'sample';
+      const payload = {
+        sampleRateHz: debugSampleRateHz,
+        frames,
+        label,
+      };
+      const blob = new Blob([JSON.stringify(payload)], {
+        type: 'application/json',
+      });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `recording-${safeFilename}.json`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      console.info(
+        `[dev-recorder] Downloaded recording-${safeFilename}.json (${frames.length} frames @ ${debugSampleRateHz} Hz).`,
+      );
+    }
 
     const devPresets: Record<
       string,
@@ -325,6 +397,10 @@ if (appRoot) {
         syncDevReadoutVisibility();
         return;
       }
+      if ((event.key === 'r' || event.key === 'R') && !event.repeat) {
+        toggleDevRecorder();
+        return;
+      }
       if (event.key === '8') {
         startDevSynth('clear');
         return;
@@ -479,6 +555,14 @@ if (appRoot) {
 
       renderDevDebug();
     }
+  }
+
+  if (import.meta.env.DEV) {
+    micSession.onFrame((energy, timeMs) => {
+      if (debugRecording) {
+        debugRecordedFrames.push([timeMs, energy]);
+      }
+    });
   }
 
   micSession.onFrame(handleEnergyFrame);
