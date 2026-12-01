@@ -96,6 +96,18 @@ describe('getUiCopy', () => {
       hookHeadline: IDLE_HOOK_COPY.headline,
       hookAccent: IDLE_HOOK_COPY.accent,
     });
+
+    expect(getUiCopy('calm', true, false, true, true).subtitle).toBe(
+      'Still finding your rhythm...',
+    );
+    expect(getUiCopy('brisk', true, false, true, true)).toMatchObject({
+      word: 'A little quick',
+      subtitle: 'Still finding your rhythm...',
+    });
+    expect(getUiCopy('rushed', true, false, true, true)).toMatchObject({
+      word: 'Slow down',
+      subtitle: 'Still finding your rhythm...',
+    });
   });
 });
 

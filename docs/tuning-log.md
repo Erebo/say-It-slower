@@ -74,3 +74,19 @@ All experiments below used the deterministic synthetic-speech generator (`tests/
 - **Outcome**:
   - Realistic co-articulated `6.5–7.5 syl/s` speech now measures `~6.0–6.9 syl/s` (`'rushed'`), quiet `4.0 syl/s` normal measures `~4.0 syl/s` (`'calm'`), and slow `2.2–2.6 syl/s` stays `'calm'`.
   - Clean/paused/noisy accuracy stays within `+0.1% .. -1.9%` (clean), `-0.2% .. +8.7%` (paused), `-1.7% .. +0.6%` (noisy); `4 -> 7 syl/s` reaction latency improved further from `3.58 s` to **`3.02 s`**; unclear-speech false positives remain `0 / 60` (`0.0%`).
+
+## Iteration 7 — Task 8.7 Startup Latency, Provisional Zones, & First-Reading Config (`src/audio/micSession.ts`, `src/ui/state.ts`, `src/engine/config.ts`)
+
+- **Problem**: Startup required sequential `getUserMedia -> addModule -> queryPermission` (`+21–59 ms` wasted serial wait on top of cold `AudioContext`/`worklet` init), and UI hid all pace/color behind `'calibrating'` for `3.0 s` even after `PaceEstimator` already had a reading at `1.5 s`.
+- **Tap-to-Listening Changes (`src/audio/micSession.ts`)**:
+  - Parallelized `getUserMedia`, `audioWorklet.addModule()`, `ctx.resume()`, and `navigator.permissions.query()` with `Promise.allSettled`.
+  - Added `prewarm()` called on page load to create a suspended `AudioContext` and load the worklet module ahead of the tap, reused without leaking or orphaned contexts (`stop()` always closes `AudioContext` and stops all `MediaStreamTrack`s immediately).
+- **UI Provisional Zone (`src/ui/state.ts`, `src/ui/screen.ts`, `src/main.ts`)**:
+  - While `ZoneClassifier` completes its internal 3 s `calibrationVoicedSec` for `clarityBaseline`, the UI immediately renders the provisional `'calm' | 'brisk' | 'rushed'` ring color and word with subtitle `"Still finding your rhythm..."` as soon as `sample.syllablesPerSec > 0`, keeping the calibration arc gently overlaid until `calComplete`.
+- **Part C Config-Only Trials (`src/engine/config.ts`, strict test tolerances unchanged)**:
+  - **Trial S1 (`minVoicedSecForEstimate: 1.5 -> 1.0`)**: **Accepted**. All `zone.test.ts` and `paceEstimator.test.ts` behavioral tests passed cleanly; clean accuracy stayed `+0.1% .. -1.9%` and noisy `-1.7% .. +0.6%`; lowered first reading & provisional zone wait from `~1.50 s` to `~0.99 s` of speech.
+  - **Trial S2 (`calibrationVoicedSec: 3 -> 2`)**: **Rejected**. Failed strict assertion in `tests/engine/zone.test.ts` (`expected 'calibrating'` at `2.5 s` voiced), and provisional zones already show live color/pace at `~1.0 s` without shrinking the 3 s `clarityBaseline` calibration window.
+- **Measured End-to-End Startup Improvement (Chrome Headless CDP)**:
+  - Tap to `"Listening"`: `406.0 ms -> 249.0 ms` (fresh), `368.6 ms -> 218.7 ms` (repeat), `157.5–342 ms -> 226.0 ms` (granted reload, `< 300 ms`).
+  - First speech to first pace reading (`t6 -> t8`): `~1.50–1.52 s -> ~0.98–1.00 s`.
+  - First speech to first zone shown (`t6 -> t7`): `~3.01–3.04 s -> ~0.98–1.00 s` (`> 2 s` faster).

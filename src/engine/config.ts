@@ -56,7 +56,7 @@ export const DEFAULT_CONFIG: EngineConfig = Object.freeze({
   minPeakGapMs: 85,
   minProminenceRatio: 0.18,
   windowMs: 4000,
-  minVoicedSecForEstimate: 1.5,
+  minVoicedSecForEstimate: 1.0,
   paceSmoothingTauMs: 800,
   silenceToIdleMs: 2500,
   calibrationVoicedSec: 3,

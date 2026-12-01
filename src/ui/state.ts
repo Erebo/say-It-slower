@@ -22,11 +22,13 @@ export function getUiCopy(
   running: boolean,
   hasError = false,
   hasHeardVoice = false,
+  isProvisional = false,
 ): UiCopy {
   const ariaLabel = running ? 'Stop listening' : 'Start listening';
   const showHook = state === 'idle' && !running && !hasError;
   const hookHeadline = IDLE_HOOK_COPY.headline;
   const hookAccent = IDLE_HOOK_COPY.accent;
+  const provisionalSub = 'Still finding your rhythm...';
 
   switch (state) {
     case 'idle':
@@ -75,7 +77,7 @@ export function getUiCopy(
     case 'calm':
       return {
         word: 'Steady',
-        subtitle: 'Beautifully paced.',
+        subtitle: isProvisional ? provisionalSub : 'Beautifully paced.',
         ariaLabel,
         pressed: true,
         showHook: false,
@@ -85,7 +87,7 @@ export function getUiCopy(
     case 'brisk':
       return {
         word: 'A little quick',
-        subtitle: 'Ease off a touch.',
+        subtitle: isProvisional ? provisionalSub : 'Ease off a touch.',
         ariaLabel,
         pressed: true,
         showHook: false,
@@ -95,7 +97,7 @@ export function getUiCopy(
     case 'rushed':
       return {
         word: 'Slow down',
-        subtitle: 'Take a breath.',
+        subtitle: isProvisional ? provisionalSub : 'Take a breath.',
         ariaLabel,
         pressed: true,
         showHook: false,

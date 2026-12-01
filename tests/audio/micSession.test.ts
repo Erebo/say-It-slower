@@ -486,4 +486,161 @@ describe('createMicSession', () => {
     expect(activeTrackListeners).toBe(0);
     expect(activeCtxListeners).toBe(0);
   });
+
+  it('starts addModule in parallel while getUserMedia permission is pending', async () => {
+    const env = createMockAudioEnv();
+    let resolveGum!: (stream: MediaStream) => void;
+    let addModuleCalledBeforeGumResolved = false;
+
+    env.deps.getUserMedia = vi.fn(
+      () =>
+        new Promise<MediaStream>((resolve) => {
+          resolveGum = resolve;
+        }),
+    );
+
+    const mockStream = {
+      getTracks: () => [{ stop: env.trackStop, addEventListener: vi.fn(), removeEventListener: vi.fn() }],
+    } as unknown as MediaStream;
+
+    (
+      env.ctx as { audioWorklet?: AudioContextLike['audioWorklet'] }
+    ).audioWorklet = {
+      addModule: vi.fn(async () => {
+        addModuleCalledBeforeGumResolved = true;
+      }),
+    };
+
+    const session = createMicSession(env.deps);
+    const startPromise = session.start();
+    // Flush microtasks so parallel worklet load completes while getUserMedia is still pending
+    await new Promise((r) => setTimeout(r, 10));
+    expect(addModuleCalledBeforeGumResolved).toBe(true);
+
+    resolveGum(mockStream);
+    await startPromise;
+    await session.stop();
+  });
+
+  it('reuses a pre-warmed suspended AudioContext and worklet module on start without leaks', async () => {
+    let contextsCreated = 0;
+    let contextsClosed = 0;
+    let addModuleCalls = 0;
+    let tracksStopped = 0;
+
+    const deps: MicSessionDeps = {
+      isSecureContext: () => true,
+      workletUrl: '/energy.worklet.js',
+      queryPermission: async () => ({
+        state: 'granted',
+        addEventListener: () => {},
+        removeEventListener: () => {},
+      }),
+      getUserMedia: async () =>
+        ({
+          getTracks: () => [
+            {
+              stop: () => {
+                tracksStopped++;
+              },
+              addEventListener: () => {},
+              removeEventListener: () => {},
+            },
+          ],
+        }) as unknown as MediaStream,
+      createAudioContext: () => {
+        contextsCreated++;
+        const ctx: AudioContextLike & { state: AudioContextState } = {
+          state: 'suspended',
+          destination: {} as AudioDestinationNode,
+          audioWorklet: {
+            addModule: async () => {
+              addModuleCalls++;
+            },
+          },
+          resume: async () => {
+            ctx.state = 'running';
+          },
+          close: async () => {
+            contextsClosed++;
+            ctx.state = 'closed';
+          },
+          createMediaStreamSource: () => ({
+            connect: () => {},
+            disconnect: () => {},
+          }),
+          createBiquadFilter: () => ({
+            type: 'lowpass',
+            frequency: { value: 0 },
+            connect: () => {},
+            disconnect: () => {},
+          }),
+          createGain: () => ({
+            gain: { value: 1 },
+            connect: () => {},
+            disconnect: () => {},
+          }),
+          addEventListener: () => {},
+          removeEventListener: () => {},
+        };
+        return ctx;
+      },
+      createWorkletNode: () => ({
+        connect: () => {},
+        disconnect: () => {},
+        port: { onmessage: null },
+      }),
+    };
+
+    const session = createMicSession(deps);
+    await session.prewarm();
+    expect(contextsCreated).toBe(1);
+    expect(addModuleCalls).toBe(1);
+
+    await session.start();
+    // Pre-warmed context and worklet were reused, not re-created
+    expect(contextsCreated).toBe(1);
+    expect(addModuleCalls).toBe(1);
+
+    await session.stop();
+    expect(contextsClosed).toBe(1);
+    expect(tracksStopped).toBe(1);
+
+    // Pre-warm then stop without starting also closes cleanly; subsequent cycles work
+    await session.prewarm();
+    expect(contextsCreated).toBe(2);
+    await session.stop();
+    expect(contextsClosed).toBe(2);
+
+    // Start after stop works cleanly across 20 cycles
+    for (let i = 0; i < 20; i++) {
+      await session.start();
+      await session.stop();
+    }
+    expect(contextsCreated).toBe(22);
+    expect(contextsClosed).toBe(22);
+    expect(tracksStopped).toBe(21);
+  });
+
+  it('closes pre-warmed context if prewarm worklet load fails and recovers on start', async () => {
+    const env = createMockAudioEnv();
+    let shouldFail = true;
+    (
+      env.ctx as { audioWorklet?: AudioContextLike['audioWorklet'] }
+    ).audioWorklet = {
+      addModule: vi.fn(async () => {
+        if (shouldFail) {
+          throw new Error('offline load glitch');
+        }
+      }),
+    };
+
+    const session = createMicSession(env.deps);
+    await session.prewarm();
+    expect(env.ctx.close).toHaveBeenCalledTimes(1);
+
+    shouldFail = false;
+    await session.start();
+    await session.stop();
+  });
 });

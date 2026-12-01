@@ -21,15 +21,18 @@ if (appRoot) {
   const zoneClassifier = createZoneClassifier();
   const announcer = createZoneAnnouncer(DEFAULT_CONFIG.zones.minDwellMs);
   const hintEngine = createHintEngine();
-  const micSession = createMicSession();
-  const wakeLock = createWakeLockManager();
-
-  let isListening = false;
-  let isRequesting = false;
-  let heardVoiceInSession = false;
-  let firstFrameTimeMs: number | null = null;
-  let lastHint: HintKind | null = null;
-  let stopDevSynth: (() => boolean) | null = null;
+  interface StartupTimeline {
+    t0: number;
+    t1?: number;
+    t2?: number;
+    t3?: number;
+    t4?: number;
+    t5?: number;
+    t6?: number;
+    t7?: number;
+    t8?: number;
+    loggedDone: boolean;
+  }
 
   let debugEl: HTMLPreElement | null = null;
   let debugLastSample: PaceSample | null = null;
@@ -39,6 +42,49 @@ if (appRoot) {
   let debugEnvelope = 0;
   let debugEnvTimeMs: number | null = null;
   let debugFirstVoicedTimeMs: number | null = null;
+  let debugTimeline: StartupTimeline | null = null;
+  let debugTimelineLine = '';
+
+  function formatTimelineLine(tl: StartupTimeline): string {
+    const fmt = (v?: number) =>
+      v === undefined ? '-' : `${(v - tl.t0).toFixed(1)}ms`;
+    return (
+      `t1(gum)=${fmt(tl.t1)} t2(ctx)=${fmt(tl.t2)} t3(wl)=${fmt(tl.t3)} ` +
+      `t4(graph)=${fmt(tl.t4)} t5(f1)=${fmt(tl.t5)} t6(v1)=${fmt(tl.t6)} ` +
+      `t7(zone)=${fmt(tl.t7)} t8(pace)=${fmt(tl.t8)}`
+    );
+  }
+
+  function recordDebugStage(stage: 't1' | 't2' | 't3' | 't4'): void {
+    if (!import.meta.env.DEV || !debugTimeline) {
+      return;
+    }
+    const now = performance.now();
+    if (stage === 't1' && debugTimeline.t1 === undefined) {
+      debugTimeline.t1 = now;
+    } else if (stage === 't2' && debugTimeline.t2 === undefined) {
+      debugTimeline.t2 = now;
+    } else if (stage === 't3' && debugTimeline.t3 === undefined) {
+      debugTimeline.t3 = now;
+    } else if (stage === 't4' && debugTimeline.t4 === undefined) {
+      debugTimeline.t4 = now;
+    }
+    debugTimelineLine = formatTimelineLine(debugTimeline);
+    renderDevDebug();
+  }
+
+  const micSession = createMicSession(
+    import.meta.env.DEV ? { onDebugStage: recordDebugStage } : undefined,
+  );
+  const wakeLock = createWakeLockManager();
+  void micSession.prewarm();
+
+  let isListening = false;
+  let isRequesting = false;
+  let heardVoiceInSession = false;
+  let firstFrameTimeMs: number | null = null;
+  let lastHint: HintKind | null = null;
+  let stopDevSynth: (() => boolean) | null = null;
 
   function renderDevDebug(): void {
     if (!import.meta.env.DEV || !debugEl) {
@@ -59,13 +105,14 @@ if (appRoot) {
         : 0;
     const clarity = debugLastSample ? debugLastSample.clarity : 0;
     const clarityBase = debugLastSample ? debugLastSample.clarityBaseline : 0;
+    const timelineSuffix = debugTimelineLine ? `\n${debugTimelineLine}` : '';
     debugEl.textContent =
       `syl/s: ${syl.toFixed(2)} | voiced: ${voiced.toFixed(2)} | ` +
       `env: ${debugEnvelope.toFixed(4)} | thr: ${threshold.toFixed(4)} | ` +
       `floor: ${diag.noiseFloor.toFixed(4)} | winV: ${winVoiced.toFixed(2)}s | ` +
       `totV: ${totalVoiced.toFixed(2)}s | since1st: ${sinceFirst.toFixed(2)}s | ` +
       `clarity: ${clarity.toFixed(2)} | cBase: ${clarityBase.toFixed(2)} | ` +
-      `zone: ${debugLastZone} | fps: ${debugFps.toFixed(1)}`;
+      `zone: ${debugLastZone} | fps: ${debugFps.toFixed(1)}${timelineSuffix}`;
   }
 
   if (import.meta.env.DEV) {
@@ -295,7 +342,7 @@ if (appRoot) {
     screen.pushVoiceEnergy(energy, timeMs);
 
     const sample = paceEstimator.push(energy, timeMs);
-    const zone = zoneClassifier.update(sample, timeMs);
+    const rawZone = zoneClassifier.update(sample, timeMs);
     const intensity = paceToIntensity(sample.syllablesPerSec);
 
     if (sample.isVoiced || sample.voicedSecTotal > 0) {
@@ -306,7 +353,21 @@ if (appRoot) {
         ? sample.voicedSecTotal / DEFAULT_CONFIG.calibrationVoicedSec
         : 1;
 
-    screen.setCalibrationProgress(calProgress, heardVoiceInSession);
+    const isProvisional =
+      rawZone === 'calibrating' && sample.syllablesPerSec > 0;
+    const zone: PaceZone = isProvisional
+      ? sample.syllablesPerSec >= DEFAULT_CONFIG.zones.rushedMin
+        ? 'rushed'
+        : sample.syllablesPerSec > DEFAULT_CONFIG.zones.calmMax
+          ? 'brisk'
+          : 'calm'
+      : rawZone;
+
+    screen.setCalibrationProgress(
+      calProgress,
+      heardVoiceInSession,
+      isProvisional,
+    );
     screen.setState(zone);
     screen.setIntensity(intensity);
 
@@ -370,6 +431,36 @@ if (appRoot) {
       debugLastTimeMs = timeMs;
       debugLastSample = sample;
       debugLastZone = zone;
+
+      if (debugTimeline) {
+        const now = performance.now();
+        if (debugTimeline.t5 === undefined) {
+          debugTimeline.t5 = now;
+        }
+        if (sample.isVoiced && debugTimeline.t6 === undefined) {
+          debugTimeline.t6 = now;
+        }
+        if (sample.syllablesPerSec > 0 && debugTimeline.t8 === undefined) {
+          debugTimeline.t8 = now;
+        }
+        if (
+          zone !== 'calibrating' &&
+          zone !== 'idle' &&
+          debugTimeline.t7 === undefined
+        ) {
+          debugTimeline.t7 = now;
+        }
+        debugTimelineLine = formatTimelineLine(debugTimeline);
+        if (
+          !debugTimeline.loggedDone &&
+          debugTimeline.t7 !== undefined &&
+          debugTimeline.t8 !== undefined
+        ) {
+          debugTimeline.loggedDone = true;
+          console.info('[startup-timeline]', debugTimelineLine);
+        }
+      }
+
       renderDevDebug();
     }
   }
@@ -505,6 +596,11 @@ if (appRoot) {
       debugEnvelope = 0;
       debugEnvTimeMs = null;
       debugFirstVoicedTimeMs = null;
+      debugTimeline = {
+        t0: performance.now(),
+        loggedDone: false,
+      };
+      debugTimelineLine = formatTimelineLine(debugTimeline);
     }
     void micSession.start();
   });

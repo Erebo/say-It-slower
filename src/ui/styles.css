@@ -306,11 +306,14 @@ body {
   opacity: 0.28;
 }
 
-.pace-ring[data-zone='calibrating'] .ring-orbit {
-  opacity: 1;
+.pace-ring[data-running='true'][data-cal-started='true'][data-cal-complete='false']
+  .ring-orbit {
+  opacity: 0.9;
 }
 
-.pace-ring[data-zone='calibrating'][data-cal-started='false'] .ring-orbit {
+.pace-ring[data-zone='idle'][data-cal-complete='false'] .ring-orbit,
+.pace-ring[data-zone='requesting'] .ring-orbit,
+.pace-ring[data-cal-started='false'] .ring-orbit {
   opacity: 0;
 }
 

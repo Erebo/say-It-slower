@@ -252,11 +252,11 @@ describe('PaceEstimator', () => {
     const estimator = createPaceEstimator();
     const rates = [3, 4, 5, 6, 7] as const;
     const expectedSteadyPaces: Record<number, number> = {
-      3: 3.003885811147422,
-      4: 3.9563645045929827,
-      5: 5.045586049237309,
-      6: 5.885126734541137,
-      7: 7.018191353485367,
+      3: 3.00395105125289,
+      4: 3.956368488342394,
+      5: 5.045633782398614,
+      6: 5.8851186325588625,
+      7: 7.018103381910804,
     };
 
     for (const rate of rates) {

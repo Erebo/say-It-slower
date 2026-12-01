@@ -35,7 +35,7 @@ Date: 2026-11-30
   "minPeakGapMs": 85,
   "minProminenceRatio": 0.18,
   "windowMs": 4000,
-  "minVoicedSecForEstimate": 1.5,
+  "minVoicedSecForEstimate": 1,
   "paceSmoothingTauMs": 800,
   "silenceToIdleMs": 2500,
   "calibrationVoicedSec": 3,

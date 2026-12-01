@@ -4,7 +4,11 @@ import { createWaveRing } from './waveRing.ts';
 export interface ScreenController {
   setState(state: UiState): void;
   setIntensity(intensity: number): void;
-  setCalibrationProgress(progress: number, heardVoice: boolean): void;
+  setCalibrationProgress(
+    progress: number,
+    heardVoice: boolean,
+    provisional?: boolean,
+  ): void;
   pushVoiceEnergy(energy: number, timeMs: number): void;
   resetVoiceLayer(): void;
   getVoiceDrawCostMs(): number;
@@ -62,6 +66,7 @@ export function createScreen(root: HTMLElement): ScreenController {
   ringBtn.dataset.zone = 'idle';
   ringBtn.dataset.running = 'false';
   ringBtn.dataset.calStarted = 'false';
+  ringBtn.dataset.calComplete = 'false';
 
   const visual = document.createElement('span');
   visual.className = 'ring-visual';
@@ -145,6 +150,7 @@ export function createScreen(root: HTMLElement): ScreenController {
   let pendingIntensity = '0.000';
   let pendingCalProgress = '0.000';
   let pendingHeardVoice = false;
+  let pendingProvisional = false;
   let pendingHint = '';
   let pendingError = '';
   let pendingAnnouncement = '';
@@ -154,6 +160,7 @@ export function createScreen(root: HTMLElement): ScreenController {
   let appliedIntensity: string | null = null;
   let appliedCalProgress: string | null = null;
   let appliedCalStarted: string | null = null;
+  let appliedCalComplete: string | null = null;
   let appliedWord: string | null = null;
   let appliedSubtitle: string | null = null;
   let appliedAriaLabel: string | null = null;
@@ -212,6 +219,12 @@ export function createScreen(root: HTMLElement): ScreenController {
       appliedCalStarted = calStarted;
     }
 
+    const calComplete = Number(pendingCalProgress) >= 1 ? 'true' : 'false';
+    if (calComplete !== appliedCalComplete) {
+      ringBtn.dataset.calComplete = calComplete;
+      appliedCalComplete = calComplete;
+    }
+
     if (appearanceChanged) {
       waveRing.setAppearance(
         pendingState,
@@ -225,6 +238,7 @@ export function createScreen(root: HTMLElement): ScreenController {
       pendingRunning,
       pendingError.length > 0,
       pendingHeardVoice,
+      pendingProvisional,
     );
 
     if (copy.hookHeadline !== appliedHookHeadline) {
@@ -304,12 +318,17 @@ export function createScreen(root: HTMLElement): ScreenController {
       pendingIntensity = clamped.toFixed(3);
       scheduleFlush();
     },
-    setCalibrationProgress(progress: number, heardVoice: boolean): void {
+    setCalibrationProgress(
+      progress: number,
+      heardVoice: boolean,
+      provisional = false,
+    ): void {
       const clamped = Number.isFinite(progress)
         ? Math.max(0, Math.min(1, progress))
         : 0;
       pendingCalProgress = clamped.toFixed(3);
       pendingHeardVoice = heardVoice;
+      pendingProvisional = provisional;
       scheduleFlush();
     },
     pushVoiceEnergy(energy: number, timeMs: number): void {
