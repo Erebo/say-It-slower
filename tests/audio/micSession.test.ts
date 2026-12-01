@@ -144,9 +144,9 @@ describe('createMicSession', () => {
       video: false,
     });
     expect(env.hpNode.type).toBe('highpass');
-    expect(env.hpNode.frequency.value).toBe(300);
+    expect(env.hpNode.frequency.value).toBe(120);
     expect(env.lpNode.type).toBe('lowpass');
-    expect(env.lpNode.frequency.value).toBe(3000);
+    expect(env.lpNode.frequency.value).toBe(2000);
     expect(env.zeroGainNode.gain.value).toBe(0);
     expect(env.connectLog).toEqual([
       'source->highpass',

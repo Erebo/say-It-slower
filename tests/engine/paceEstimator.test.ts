@@ -2,8 +2,10 @@ import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_CONFIG,
   createPaceEstimator,
+  createZoneClassifier,
   type PaceSample,
 } from '../../src/engine';
+import { createRmsFramer } from '../../src/audio/rmsFramer';
 import { generateSynthSpeech } from '../helpers/synthSpeech';
 
 function runStream(
@@ -252,11 +254,11 @@ describe('PaceEstimator', () => {
     const estimator = createPaceEstimator();
     const rates = [3, 4, 5, 6, 7] as const;
     const expectedSteadyPaces: Record<number, number> = {
-      3: 3.00395105125289,
-      4: 3.956368488342394,
-      5: 5.045633782398614,
-      6: 5.8851186325588625,
-      7: 7.018103381910804,
+      3: 2.9980229903214903,
+      4: 3.9517070402241425,
+      5: 5.039923864235265,
+      6: 5.87721595779391,
+      7: 7.0119116620399415,
     };
 
     for (const rate of rates) {
@@ -314,6 +316,142 @@ describe('PaceEstimator', () => {
     });
     const slowPace = steadyStatePace(runStream(slow.frames), 4000);
     expect(slowPace).toBeLessThan(3.0);
+  });
+
+  it('tracks natural 48 kHz bandpass-filtered voices accurately with plosives, diphthongs, and varied loudness', () => {
+    const fs = 48000;
+    const makeBiquad = (type: 'highpass' | 'lowpass', fc: number) => {
+      const w0 = (2 * Math.PI * fc) / fs;
+      const cosw = Math.cos(w0);
+      const alpha = Math.sin(w0) / Math.SQRT2;
+      const a0 = 1 + alpha;
+      const b0 = (type === 'highpass' ? 1 + cosw : 1 - cosw) / 2 / a0;
+      const b1 = (type === 'highpass' ? -(1 + cosw) : 1 - cosw) / a0;
+      const b2 = b0;
+      const a1 = (-2 * cosw) / a0;
+      const a2 = (1 - alpha) / a0;
+      let x1 = 0;
+      let x2 = 0;
+      let y1 = 0;
+      let y2 = 0;
+      return (x: number) => {
+        const y = b0 * x + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2;
+        x2 = x1;
+        x1 = x;
+        y2 = y1;
+        y1 = y;
+        return y;
+      };
+    };
+
+    const runNaturalVoice = (
+      rate: number,
+      f0: number,
+      amp: number,
+      seed: number,
+    ) => {
+      let state = seed >>> 0;
+      const rand = () => {
+        state = (state + 0x6d2b79f5) >>> 0;
+        let t = Math.imul(state ^ (state >>> 15), 1 | state);
+        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+      };
+      const durSec = 10;
+      const events: Array<{
+        tc: number;
+        dur: number;
+        f1: number;
+        f2: number;
+        a: number;
+        cons: boolean;
+      }> = [];
+      let tc = 0.15;
+      while (tc < durSec - 0.2) {
+        const dur = Math.min(0.24, 0.72 / rate) * (0.85 + 0.3 * rand());
+        events.push({
+          tc,
+          dur,
+          f1: 420 + 250 * rand(),
+          f2: 1100 + 600 * rand(),
+          a: amp * (0.65 + 0.7 * rand()),
+          cons: rand() < 0.65,
+        });
+        tc += (1 / rate) * (0.85 + 0.3 * rand());
+      }
+
+      const hp = makeBiquad('highpass', 120);
+      const lp = makeBiquad('lowpass', 2000);
+      const framer = createRmsFramer(fs, 10);
+      const estimator = createPaceEstimator();
+      const classifier = createZoneClassifier();
+      const block = new Float32Array(128);
+      let sum = 0;
+      let count = 0;
+      let evIdx = 0;
+      let zone = 'calibrating';
+
+      for (let start = 0; start < durSec * fs; start += 128) {
+        const len = Math.min(128, durSec * fs - start);
+        for (let i = 0; i < len; i++) {
+          const t = (start + i) / fs;
+          while (
+            evIdx + 1 < events.length &&
+            t > events[evIdx].tc + events[evIdx].dur + 0.06
+          ) {
+            evIdx++;
+          }
+          let sig = (rand() * 2 - 1) * 0.0015;
+          for (
+            let k = Math.max(0, evIdx - 1);
+            k < Math.min(events.length, evIdx + 2);
+            k++
+          ) {
+            const ev = events[k];
+            const dt = t - ev.tc;
+            if (Math.abs(dt) <= ev.dur * 0.5) {
+              let env = 0.5 * (1 + Math.cos((Math.PI * dt) / (ev.dur * 0.5)));
+              if (k % 2 === 0) {
+                env *= 1 - 0.22 * Math.exp(-Math.pow((dt - 0.02) / 0.025, 2));
+              }
+              const glottal =
+                0.55 * Math.sin(2 * Math.PI * f0 * t) +
+                0.35 * Math.sin(2 * Math.PI * ev.f1 * t) +
+                0.15 * Math.sin(2 * Math.PI * ev.f2 * t);
+              sig += ev.a * env * glottal * 1.4;
+            }
+            if (ev.cons && dt >= -ev.dur * 0.5 - 0.045 && dt <= -ev.dur * 0.5) {
+              sig += ev.a * 0.42 * (rand() * 2 - 1);
+            }
+          }
+          block[i] = lp(hp(sig));
+        }
+        framer.push(block.subarray(0, len), start, (energy, timeMs) => {
+          const sample = estimator.push(energy, timeMs);
+          zone = classifier.update(sample, timeMs);
+          if (timeMs >= 4000) {
+            sum += sample.syllablesPerSec;
+            count++;
+          }
+        });
+      }
+
+      return { pace: sum / count, zone };
+    };
+
+    const calmMale = runNaturalVoice(4.0, 120, 0.06, 201);
+    const calmFemale = runNaturalVoice(4.3, 215, 0.06, 202);
+    const calmLoud = runNaturalVoice(4.2, 140, 0.22, 203);
+    const brisk = runNaturalVoice(5.3, 125, 0.06, 204);
+    const rushed = runNaturalVoice(6.8, 130, 0.07, 205);
+
+    expect(calmMale.zone).toBe('calm');
+    expect(calmFemale.zone).toBe('calm');
+    expect(calmLoud.zone).toBe('calm');
+    expect(brisk.zone).toBe('brisk');
+    expect(rushed.zone).toBe('rushed');
+    expect(calmMale.pace).toBeLessThanOrEqual(DEFAULT_CONFIG.zones.calmMax);
+    expect(calmFemale.pace).toBeLessThanOrEqual(DEFAULT_CONFIG.zones.calmMax);
   });
 
   it('processes 10 minutes of 100 Hz frames in well under 1s with bounded window arrays', () => {

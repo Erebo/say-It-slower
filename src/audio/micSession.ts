@@ -6,7 +6,7 @@ export const ENERGY_PROCESSOR_NAME = 'say-it-slower-energy';
  * Microphone capture constraints exported as a single constant for A/B tuning.
  */
 export const MIC_AUDIO_CONSTRAINTS: MediaTrackConstraints = Object.freeze({
-  echoCancellation: true,
+  echoCancellation: false,
   noiseSuppression: true,
   autoGainControl: false,
   channelCount: 1,
@@ -514,11 +514,11 @@ export function createMicSession(deps?: MicSessionDeps): MicSession {
         const source = ctx.createMediaStreamSource(stream);
         const highpass = ctx.createBiquadFilter();
         highpass.type = 'highpass';
-        highpass.frequency.value = 300;
+        highpass.frequency.value = 120;
 
         const lowpass = ctx.createBiquadFilter();
         lowpass.type = 'lowpass';
-        lowpass.frequency.value = 3000;
+        lowpass.frequency.value = 2000;
 
         const zeroGain = ctx.createGain();
         zeroGain.gain.value = 0;

@@ -49,14 +49,14 @@ export type PartialEngineConfig = Partial<Omit<EngineConfig, 'zones'>> & {
 };
 
 export const DEFAULT_CONFIG: EngineConfig = Object.freeze({
-  envelopeTauMs: 18,
+  envelopeTauMs: 26,
   noiseFloorRiseTauMs: 4000,
   noiseFloorFallTauMs: 150,
   voiceOnRatio: 3.0,
   voiceOffRatio: 2.1,
-  absoluteMinThreshold: 0.005,
-  minPeakGapMs: 85,
-  minProminenceRatio: 0.18,
+  absoluteMinThreshold: 0.004,
+  minPeakGapMs: 105,
+  minProminenceRatio: 0.24,
   windowMs: 4000,
   minVoicedSecForEstimate: 1.0,
   paceSmoothingTauMs: 800,
@@ -64,8 +64,8 @@ export const DEFAULT_CONFIG: EngineConfig = Object.freeze({
   speechEvidenceRunMs: 200,
   calibrationVoicedSec: 3,
   zones: Object.freeze({
-    calmMax: 4.5,
-    rushedMin: 5.6,
+    calmMax: 4.8,
+    rushedMin: 6.1,
     hysteresis: 0.3,
     minDwellMs: 1200,
   }),

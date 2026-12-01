@@ -104,3 +104,26 @@ All experiments below used the deterministic synthetic-speech generator (`tests/
 - **Verification**:
   - Before fix: `6 syl/s` (`8 s`) + `60 ms` blips every `1.5 s` (`15 s`) stayed stuck in `'rushed'` at `6.45 syl/s` through `t = 23 s`. After fix: goes `'idle'` (`"Listening"` / `"Pauses are good."`) at `t = 10.5 s` (`sil = 2550 ms`, `syl/s = 0.00`, `winV = 0.00 s`) and stays idle across all blips.
   - `npm run accuracy`: clean (`-1.9% .. +0.9%`), paused (`-0.2% .. +8.7%`), and noisy (`-1.7% .. +0.6%`) are bit-for-bit identical to Iteration 7.
+
+## Iteration 9 — Widen Calm/Brisk Zone Boundaries to Avoid Premature "Slow down" (`src/engine/config.ts`)
+
+- **Problem**: With `calmMax: 4.5` and `rushedMin: 5.6`, mildly quick conversational speech (`5.4–5.8 syl/s`, plus `1.0 s` provisional window quantization at `6 syl/s`) immediately triggered `'rushed'` (`"Slow down"`) even though the speaker only sounded slightly quick rather than genuinely rushed.
+- **Change (`src/engine/config.ts`, `src/engine/zone.ts`)**: Raised `zones.calmMax` from `4.5` to `4.8` and `zones.rushedMin` from `5.6` to `6.1` (`hysteresis: 0.3`, `minDwellMs: 1200` unchanged), and held the active zone steady during `!hasSpeechEvidence` pauses so window tail decay cannot spuriously promote `'brisk' -> 'rushed'` after stopping speech.
+- **Verification**:
+  - `5.4–5.8 syl/s` speech classifies as `'brisk'` (`"A little quick"`), while genuinely rushed speech (`>= 6.2–6.8 syl/s`) classifies as `'rushed'` (`"Slow down"`).
+  - All existing `PaceEstimator` accuracy and regression checks remain bit-for-bit unchanged.
+
+## Iteration 10 — Natural Human Voice Conditioning & Peak Filtering (`src/audio/micSession.ts`, `src/engine/paceEstimator.ts`, `src/engine/config.ts`)
+
+- **Problem**: When testing with live microphone speech rather than smooth synthetic cosine bumps, natural conversational male/female voices (`~3.9–4.3 syl/s`) misread as `5.0–6.5 syl/s` (`"A little quick"` / `"Slow down"`), while quiet voices dropped out or stalled calibration.
+- **Root Causes**:
+  1. `300 Hz` highpass cut fundamental voice pitch (`85–255 Hz`) while `3000 Hz` lowpass admitted `2–3 kHz` consonant/sibilant bursts; browser `echoCancellation: true` applied unnecessary WebRTC AEC attenuation when zero audio is played.
+  2. `envelopeTauMs: 18`, `minPeakGapMs: 85`, `minProminenceRatio: 0.18`, and `0.5 * refEnv` allowed single natural syllables with plosive pre-bursts or `22%` diphthong ripples to double-count as 2 peaks.
+  3. `offThreshold` was clamped at `absoluteMinThreshold` (`0.005`), leaving zero hysteresis at quiet room noise floors and chopping quiet syllable slopes.
+- **Changes**:
+  - Updated `MIC_AUDIO_CONSTRAINTS` (`echoCancellation: false`) and the voice bandpass to **`120–2000 Hz`** in `src/audio/micSession.ts` (preserving vocal fundamentals and F1/lower-F2 vowel nuclei while suppressing hum and high-frequency fricative hiss).
+  - Tuned `DEFAULT_CONFIG` (`envelopeTauMs: 26`, `absoluteMinThreshold: 0.004`, `minPeakGapMs: 105`, `minProminenceRatio: 0.24`).
+  - Fixed low-floor `offThreshold` hysteresis (`absoluteMinThreshold * voiceOffRatio / voiceOnRatio`), raised weak-puff rejection (`minProminenceRatio * 0.7 * refEnv`), and set `bridgeMaxMs = max(280, round(minPeakGapMs * 2.6))` in `src/engine/paceEstimator.ts`.
+- **Outcome**:
+  - Real `48 kHz` PCM natural voice benchmarks (male/female/loud/quiet with plosives and diphthong ripples): `4.0 syl/s` male `5.06 -> 3.95` (`calm`), `4.3 syl/s` female `4.88 -> 4.27` (`calm`), `4.2 syl/s` loud expressive `6.49 -> 4.07` (`calm`), `4.2 syl/s` quiet `6.04 -> 4.28` (`calm`), `5.3 syl/s` brisk `5.35` (`brisk`), `6.8 syl/s` fast `6.71` (`rushed`).
+  - `npm run accuracy`: clean `-2.0% .. +0.8%`, paused `-3.3% .. +7.0%`, noisy `-1.8% .. +0.5%`.

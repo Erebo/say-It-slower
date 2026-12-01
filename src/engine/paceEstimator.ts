@@ -398,7 +398,7 @@ export function createPaceEstimator(
       noiseFloor * cfg.voiceOnRatio,
     );
     const offThreshold = Math.max(
-      cfg.absoluteMinThreshold,
+      cfg.absoluteMinThreshold * (cfg.voiceOffRatio / cfg.voiceOnRatio),
       noiseFloor * cfg.voiceOffRatio,
     );
 
@@ -410,9 +410,9 @@ export function createPaceEstimator(
       rawVoiced = true;
     }
 
-    // Bridge brief inter-syllable dips (<= 250 ms) without
+    // Bridge brief inter-syllable dips (<= ~280 ms) without
     // inflating burst ends when real pauses occur.
-    const bridgeMaxMs = Math.max(250, cfg.minPeakGapMs * 2);
+    const bridgeMaxMs = Math.max(280, Math.round(cfg.minPeakGapMs * 2.6));
     if (rawVoiced) {
       rawVoicedRunMs += dt;
       rawUnvoicedRunMs = 0;
@@ -448,7 +448,7 @@ export function createPaceEstimator(
     const refEnv = Math.max(envelope, recentPeakEnvelope * 0.55);
     const prominenceMin = Math.max(
       cfg.minProminenceRatio * onThreshold,
-      cfg.minProminenceRatio * 0.5 * refEnv,
+      cfg.minProminenceRatio * 0.7 * refEnv,
     );
 
     let pairEvidence = false;

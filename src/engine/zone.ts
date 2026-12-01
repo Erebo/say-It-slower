@@ -137,6 +137,10 @@ export function createZoneClassifier(
       return currentZone;
     }
 
+    if (!hasSpeechEvidence) {
+      return currentZone;
+    }
+
     const candidate = classifyWithHysteresis(
       currentZone,
       sample.syllablesPerSec,

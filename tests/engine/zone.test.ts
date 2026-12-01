@@ -339,4 +339,22 @@ describe('ZoneClassifier and paceToIntensity', () => {
     expect(sawSpeechEvidence).toBe(true);
     expect(lastWordSample.silentMs).toBeLessThan(300);
   });
+
+  it('keeps slightly quick speech (5.5–5.8 syl/s) in brisk rather than prematurely triggering rushed', () => {
+    for (const rate of [5.4, 5.8]) {
+      const estimator = createPaceEstimator();
+      const classifier = createZoneClassifier();
+      const synth = generateSynthSpeech({
+        syllablesPerSec: rate,
+        durationSec: 10,
+        seed: 8900 + Math.round(rate * 10),
+      });
+      let zone: PaceZone = 'calibrating';
+      for (const f of synth.frames) {
+        const s = estimator.push(f.energy, f.timeMs);
+        zone = classifier.update(s, f.timeMs);
+      }
+      expect(zone).toBe('brisk');
+    }
+  });
 });
