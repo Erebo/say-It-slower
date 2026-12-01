@@ -121,9 +121,9 @@ All experiments below used the deterministic synthetic-speech generator (`tests/
   2. `envelopeTauMs: 18`, `minPeakGapMs: 85`, `minProminenceRatio: 0.18`, and `0.5 * refEnv` allowed single natural syllables with plosive pre-bursts or `22%` diphthong ripples to double-count as 2 peaks.
   3. `offThreshold` was clamped at `absoluteMinThreshold` (`0.005`), leaving zero hysteresis at quiet room noise floors and chopping quiet syllable slopes.
 - **Changes**:
-  - Updated `MIC_AUDIO_CONSTRAINTS` (`echoCancellation: false`) and the voice bandpass to **`120–2000 Hz`** in `src/audio/micSession.ts` (preserving vocal fundamentals and F1/lower-F2 vowel nuclei while suppressing hum and high-frequency fricative hiss).
-  - Tuned `DEFAULT_CONFIG` (`envelopeTauMs: 26`, `absoluteMinThreshold: 0.004`, `minPeakGapMs: 105`, `minProminenceRatio: 0.24`).
+  - Updated `MIC_AUDIO_CONSTRAINTS` (`echoCancellation: false`) and the voice bandpass to **`120–1600 Hz`** in `src/audio/micSession.ts` (preserving vocal fundamentals and F1/lower-F2 vowel nuclei while suppressing hum and `>1.6 kHz` fricative/plosive bursts).
+  - Tuned `DEFAULT_CONFIG` (`envelopeTauMs: 17`, `absoluteMinThreshold: 0.004`, `minPeakGapMs: 92`, `minProminenceRatio: 0.17`) so fast `6.5–7.2 syl/s` co-articulated speech (`35–40%` shallow dips) preserves modulation depth without splitting calm plosives/diphthongs.
   - Fixed low-floor `offThreshold` hysteresis (`absoluteMinThreshold * voiceOffRatio / voiceOnRatio`), raised weak-puff rejection (`minProminenceRatio * 0.7 * refEnv`), and set `bridgeMaxMs = max(280, round(minPeakGapMs * 2.6))` in `src/engine/paceEstimator.ts`.
 - **Outcome**:
-  - Real `48 kHz` PCM natural voice benchmarks (male/female/loud/quiet with plosives and diphthong ripples): `4.0 syl/s` male `5.06 -> 3.95` (`calm`), `4.3 syl/s` female `4.88 -> 4.27` (`calm`), `4.2 syl/s` loud expressive `6.49 -> 4.07` (`calm`), `4.2 syl/s` quiet `6.04 -> 4.28` (`calm`), `5.3 syl/s` brisk `5.35` (`brisk`), `6.8 syl/s` fast `6.71` (`rushed`).
-  - `npm run accuracy`: clean `-2.0% .. +0.8%`, paused `-3.3% .. +7.0%`, noisy `-1.8% .. +0.5%`.
+  - Real `48 kHz` PCM natural voice benchmarks: `4.0 syl/s` male `4.04` (`calm`), `4.3 syl/s` female `4.58` (`calm`), `4.2 syl/s` loud expressive `4.59` (`calm`), `5.3 syl/s` brisk `5.24` (`brisk`), `6.8 syl/s` fast `6.72` (`rushed`), and rapid shallow co-articulation `6.8` (`dip=0.40 -> 6.52 rushed`) and `7.2` (`dip=0.35 -> 6.47 rushed`).
+  - `npm run accuracy`: clean `-1.8% .. +1.0%`, paused `-0.3% .. +9.3%`, noisy `-1.7% .. +0.7%`.

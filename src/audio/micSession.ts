@@ -518,7 +518,7 @@ export function createMicSession(deps?: MicSessionDeps): MicSession {
 
         const lowpass = ctx.createBiquadFilter();
         lowpass.type = 'lowpass';
-        lowpass.frequency.value = 2000;
+        lowpass.frequency.value = 1600;
 
         const zeroGain = ctx.createGain();
         zeroGain.gain.value = 0;

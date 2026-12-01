@@ -6,34 +6,34 @@ Date: 2026-12-01
 
 | Condition | Expected (syl/s) | Measured (syl/s) | Error % |
 | --- | ---: | ---: | ---: |
-| clean | 3.0 | 3.00 | -0.1% |
-| clean | 4.0 | 3.95 | -1.2% |
-| clean | 5.0 | 5.04 | +0.8% |
-| clean | 6.0 | 5.88 | -2.0% |
-| clean | 7.0 | 7.01 | +0.2% |
-| with pauses | 3.0 | 3.21 | +7.0% |
-| with pauses | 4.0 | 4.14 | +3.5% |
-| with pauses | 5.0 | 5.01 | +0.2% |
-| with pauses | 6.0 | 5.88 | -1.9% |
-| with pauses | 7.0 | 6.77 | -3.3% |
-| noisy | 3.0 | 2.99 | -0.2% |
-| noisy | 4.0 | 3.95 | -1.2% |
-| noisy | 5.0 | 5.02 | +0.5% |
-| noisy | 6.0 | 5.89 | -1.8% |
-| noisy | 7.0 | 7.00 | +0.0% |
+| clean | 3.0 | 3.00 | +0.2% |
+| clean | 4.0 | 3.96 | -1.1% |
+| clean | 5.0 | 5.05 | +0.9% |
+| clean | 6.0 | 5.89 | -1.9% |
+| clean | 7.0 | 7.02 | +0.3% |
+| with pauses | 3.0 | 3.27 | +9.1% |
+| with pauses | 4.0 | 4.22 | +5.6% |
+| with pauses | 5.0 | 5.13 | +2.6% |
+| with pauses | 6.0 | 5.99 | -0.1% |
+| with pauses | 7.0 | 6.95 | -0.8% |
+| noisy | 3.0 | 3.00 | -0.0% |
+| noisy | 4.0 | 3.96 | -1.1% |
+| noisy | 5.0 | 5.03 | +0.6% |
+| noisy | 6.0 | 5.90 | -1.7% |
+| noisy | 7.0 | 7.01 | +0.1% |
 
 ## DEFAULT_CONFIG Used
 
 ```json
 {
-  "envelopeTauMs": 26,
+  "envelopeTauMs": 17,
   "noiseFloorRiseTauMs": 4000,
   "noiseFloorFallTauMs": 150,
   "voiceOnRatio": 3,
   "voiceOffRatio": 2.1,
   "absoluteMinThreshold": 0.004,
-  "minPeakGapMs": 105,
-  "minProminenceRatio": 0.24,
+  "minPeakGapMs": 92,
+  "minProminenceRatio": 0.17,
   "windowMs": 4000,
   "minVoicedSecForEstimate": 1,
   "paceSmoothingTauMs": 800,

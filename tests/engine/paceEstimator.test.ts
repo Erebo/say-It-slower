@@ -254,11 +254,11 @@ describe('PaceEstimator', () => {
     const estimator = createPaceEstimator();
     const rates = [3, 4, 5, 6, 7] as const;
     const expectedSteadyPaces: Record<number, number> = {
-      3: 2.9980229903214903,
-      4: 3.9517070402241425,
-      5: 5.039923864235265,
-      6: 5.87721595779391,
-      7: 7.0119116620399415,
+      3: 3.004613194088624,
+      4: 3.956630473256245,
+      5: 5.045057928718479,
+      6: 5.88586000873072,
+      7: 7.018787570670689,
     };
 
     for (const rate of rates) {
@@ -349,6 +349,8 @@ describe('PaceEstimator', () => {
       f0: number,
       amp: number,
       seed: number,
+      coartDip = 1.0,
+      coartWidth = 0.72,
     ) => {
       let state = seed >>> 0;
       const rand = () => {
@@ -368,20 +370,21 @@ describe('PaceEstimator', () => {
       }> = [];
       let tc = 0.15;
       while (tc < durSec - 0.2) {
-        const dur = Math.min(0.24, 0.72 / rate) * (0.85 + 0.3 * rand());
+        const dur =
+          Math.min(0.24, Math.max(0.11, (coartWidth / rate) * (0.85 + 0.3 * rand())));
         events.push({
           tc,
           dur,
           f1: 420 + 250 * rand(),
           f2: 1100 + 600 * rand(),
           a: amp * (0.65 + 0.7 * rand()),
-          cons: rand() < 0.65,
+          cons: coartDip > 0.7 && rand() < 0.65,
         });
         tc += (1 / rate) * (0.85 + 0.3 * rand());
       }
 
       const hp = makeBiquad('highpass', 120);
-      const lp = makeBiquad('lowpass', 2000);
+      const lp = makeBiquad('lowpass', 1600);
       const framer = createRmsFramer(fs, 10);
       const estimator = createPaceEstimator();
       const classifier = createZoneClassifier();
@@ -402,27 +405,36 @@ describe('PaceEstimator', () => {
             evIdx++;
           }
           let sig = (rand() * 2 - 1) * 0.0015;
+          let carrierEnv = 0;
+          let carrierEv: (typeof events)[number] | null = null;
           for (
-            let k = Math.max(0, evIdx - 1);
-            k < Math.min(events.length, evIdx + 2);
+            let k = Math.max(0, evIdx - 2);
+            k < Math.min(events.length, evIdx + 3);
             k++
           ) {
             const ev = events[k];
             const dt = t - ev.tc;
             if (Math.abs(dt) <= ev.dur * 0.5) {
               let env = 0.5 * (1 + Math.cos((Math.PI * dt) / (ev.dur * 0.5)));
-              if (k % 2 === 0) {
+              if (coartDip > 0.7 && k % 2 === 0) {
                 env *= 1 - 0.22 * Math.exp(-Math.pow((dt - 0.02) / 0.025, 2));
               }
-              const glottal =
-                0.55 * Math.sin(2 * Math.PI * f0 * t) +
-                0.35 * Math.sin(2 * Math.PI * ev.f1 * t) +
-                0.15 * Math.sin(2 * Math.PI * ev.f2 * t);
-              sig += ev.a * env * glottal * 1.4;
+              const val = ev.a * (1 - coartDip + coartDip * env);
+              if (val > carrierEnv) {
+                carrierEnv = val;
+                carrierEv = ev;
+              }
             }
             if (ev.cons && dt >= -ev.dur * 0.5 - 0.045 && dt <= -ev.dur * 0.5) {
               sig += ev.a * 0.42 * (rand() * 2 - 1);
             }
+          }
+          if (carrierEv) {
+            const glottal =
+              0.55 * Math.sin(2 * Math.PI * f0 * t) +
+              0.35 * Math.sin(2 * Math.PI * carrierEv.f1 * t) +
+              0.15 * Math.sin(2 * Math.PI * carrierEv.f2 * t);
+            sig += carrierEnv * glottal * 1.4;
           }
           block[i] = lp(hp(sig));
         }
@@ -444,14 +456,21 @@ describe('PaceEstimator', () => {
     const calmLoud = runNaturalVoice(4.2, 140, 0.22, 203);
     const brisk = runNaturalVoice(5.3, 125, 0.06, 204);
     const rushed = runNaturalVoice(6.8, 130, 0.07, 205);
+    const fastCoart68 = runNaturalVoice(6.8, 135, 0.06, 35, 0.4, 1.05);
+    const fastCoart72 = runNaturalVoice(7.2, 135, 0.06, 36, 0.35, 1.1);
 
     expect(calmMale.zone).toBe('calm');
     expect(calmFemale.zone).toBe('calm');
     expect(calmLoud.zone).toBe('calm');
     expect(brisk.zone).toBe('brisk');
     expect(rushed.zone).toBe('rushed');
+    expect(fastCoart68.zone).toBe('rushed');
+    expect(fastCoart72.zone).toBe('rushed');
     expect(calmMale.pace).toBeLessThanOrEqual(DEFAULT_CONFIG.zones.calmMax);
     expect(calmFemale.pace).toBeLessThanOrEqual(DEFAULT_CONFIG.zones.calmMax);
+    expect(fastCoart72.pace).toBeGreaterThanOrEqual(
+      DEFAULT_CONFIG.zones.rushedMin,
+    );
   });
 
   it('processes 10 minutes of 100 Hz frames in well under 1s with bounded window arrays', () => {
