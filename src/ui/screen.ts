@@ -21,8 +21,14 @@ export interface ScreenController {
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
+function createSvgEl<K extends keyof SVGElementTagNameMap>(
+  tag: K,
+): SVGElementTagNameMap[K] {
+  return document.createElementNS(SVG_NS, tag);
+}
+
 function createCircle(className: string, r: number): SVGCircleElement {
-  const circle = document.createElementNS(SVG_NS, 'circle');
+  const circle = createSvgEl('circle');
   circle.setAttribute('class', className);
   circle.setAttribute('cx', '100');
   circle.setAttribute('cy', '100');
@@ -30,8 +36,27 @@ function createCircle(className: string, r: number): SVGCircleElement {
   return circle;
 }
 
+function createDecorativeSvg(
+  className: string,
+  viewBox: string,
+  inner: string,
+): SVGSVGElement {
+  const el = createSvgEl('svg');
+  el.setAttribute('class', className);
+  el.setAttribute('viewBox', viewBox);
+  el.setAttribute('aria-hidden', 'true');
+  el.setAttribute('focusable', 'false');
+  el.innerHTML = inner;
+  return el;
+}
+
+function bumpCopySwap(el: HTMLElement): void {
+  el.dataset.swap = el.dataset.swap === 'a' ? 'b' : 'a';
+}
+
 export function createScreen(root: HTMLElement): ScreenController {
   root.className = 'stage';
+  root.dataset.zone = 'idle';
   root.dataset.running = 'false';
   root.dataset.hook = 'true';
   root.replaceChildren();
@@ -40,7 +65,14 @@ export function createScreen(root: HTMLElement): ScreenController {
   header.className = 'top-bar';
   const wordmark = document.createElement('h1');
   wordmark.className = 'wordmark';
-  wordmark.textContent = 'Say It Slower';
+  wordmark.append(
+    createDecorativeSvg(
+      'wordmark-glyph',
+      '0 0 16 16',
+      '<circle cx="8" cy="8" r="5.5" fill="none" stroke="currentColor" stroke-width="1.4" opacity="0.8"/><circle cx="8" cy="8" r="2" fill="var(--ring-calm)"/>',
+    ),
+    document.createTextNode('Say It Slower'),
+  );
   header.appendChild(wordmark);
 
   const centerWrap = document.createElement('div');
@@ -81,17 +113,35 @@ export function createScreen(root: HTMLElement): ScreenController {
   const bloom = document.createElement('span');
   bloom.className = 'ring-bloom';
 
-  const svg = document.createElementNS(SVG_NS, 'svg');
+  const glass = document.createElement('span');
+  glass.className = 'ring-glass';
+
+  const svg = createSvgEl('svg');
   svg.setAttribute('class', 'ring-svg');
   svg.setAttribute('viewBox', '0 0 200 200');
+  const defs = createSvgEl('defs');
+  const leadGrad = createSvgEl('linearGradient');
+  leadGrad.id = 'ring-lead-grad';
+  leadGrad.setAttribute('x1', '18%');
+  leadGrad.setAttribute('y1', '8%');
+  leadGrad.setAttribute('x2', '82%');
+  leadGrad.setAttribute('y2', '92%');
+  leadGrad.innerHTML =
+    '<stop offset="0%" stop-color="#ffffff" stop-opacity="0.34"/><stop offset="48%" stop-color="#ffffff" stop-opacity="0.06"/><stop offset="100%" stop-color="#ffffff" stop-opacity="0"/>';
+  defs.appendChild(leadGrad);
   svg.append(
-    createCircle('ring-track', 84),
-    createCircle('ring-stroke', 88),
-    createCircle('ring-sheen', 88),
-    createCircle('ring-orbit', 88),
+    defs,
+    createCircle('ring-dial', 96.5),
+    createCircle('ring-bezel', 93),
+    createCircle('ring-recess', 86),
+    createCircle('ring-track', 82.5),
+    createCircle('ring-stroke', 86),
+    createCircle('ring-lead', 86),
+    createCircle('ring-sheen', 86),
+    createCircle('ring-orbit', 86),
   );
 
-  voiceLayer.append(bloom, svg);
+  voiceLayer.append(bloom, glass, svg);
   visual.append(waveCanvas, voiceLayer);
 
   const waveRing = createWaveRing({
@@ -140,7 +190,14 @@ export function createScreen(root: HTMLElement): ScreenController {
   stopHintEl.textContent = 'Tap to stop';
   const privacyEl = document.createElement('p');
   privacyEl.className = 'privacy-line';
-  privacyEl.textContent = 'Your voice never leaves this device.';
+  privacyEl.append(
+    createDecorativeSvg(
+      'privacy-glyph',
+      '0 0 16 16',
+      '<rect x="3.5" y="7" width="9" height="6.5" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M5.5 7V5.2a2.5 2.5 0 0 1 5 0V7" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>',
+    ),
+    document.createTextNode('Your voice never leaves this device.'),
+  );
   footer.append(stopHintEl, privacyEl);
 
   root.append(header, centerWrap, footer);
@@ -202,6 +259,7 @@ export function createScreen(root: HTMLElement): ScreenController {
     }
 
     if (pendingIntensity !== appliedIntensity) {
+      root.style.setProperty('--intensity', pendingIntensity);
       ringBtn.style.setProperty('--intensity', pendingIntensity);
       appliedIntensity = pendingIntensity;
       appearanceChanged = true;
@@ -264,11 +322,19 @@ export function createScreen(root: HTMLElement): ScreenController {
     }
 
     if (copy.word !== appliedWord) {
+      const hadWord = appliedWord !== '';
       wordEl.textContent = copy.word;
+      if (hadWord) {
+        bumpCopySwap(wordEl);
+      }
       appliedWord = copy.word;
     }
     if (copy.subtitle !== appliedSubtitle) {
+      const hadSub = appliedSubtitle !== '';
       subtitleEl.textContent = copy.subtitle;
+      if (hadSub) {
+        bumpCopySwap(subtitleEl);
+      }
       appliedSubtitle = copy.subtitle;
     }
     if (copy.ariaLabel !== appliedAriaLabel) {

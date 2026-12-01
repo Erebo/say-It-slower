@@ -2,7 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta
       http-equiv="Content-Security-Policy"
       content="default-src 'self'; connect-src 'none'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; worker-src 'self' blob:; media-src 'none'"
@@ -27,6 +27,71 @@
       sizes="180x180"
       href="./icons/apple-touch-icon.png"
     />
+    <link
+      rel="preload"
+      as="font"
+      type="font/woff2"
+      href="./fonts/fraunces-latin-300-normal.woff2"
+      crossorigin
+    />
+    <link
+      rel="preload"
+      as="font"
+      type="font/woff2"
+      href="./fonts/fraunces-latin-400-italic.woff2"
+      crossorigin
+    />
+    <link
+      rel="preload"
+      as="font"
+      type="font/woff2"
+      href="./fonts/plus-jakarta-sans-latin-400-normal.woff2"
+      crossorigin
+    />
+    <style>
+      @font-face {
+        font-family: 'Fraunces';
+        font-style: normal;
+        font-weight: 300;
+        font-display: swap;
+        src: url('./fonts/fraunces-latin-300-normal.woff2') format('woff2');
+        unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+FEFF, U+FFFD;
+      }
+      @font-face {
+        font-family: 'Fraunces';
+        font-style: italic;
+        font-weight: 400;
+        font-display: swap;
+        src: url('./fonts/fraunces-latin-400-italic.woff2') format('woff2');
+        unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+FEFF, U+FFFD;
+      }
+      @font-face {
+        font-family: 'Fraunces Fallback';
+        src: local('Georgia'), local('Times New Roman');
+        size-adjust: 103%;
+        ascent-override: 96%;
+        descent-override: 24%;
+        line-gap-override: 0%;
+        unicode-range: U+0000-00FF, U+2000-206F;
+      }
+      @font-face {
+        font-family: 'Plus Jakarta Sans';
+        font-style: normal;
+        font-weight: 400;
+        font-display: swap;
+        src: url('./fonts/plus-jakarta-sans-latin-400-normal.woff2') format('woff2');
+        unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+FEFF, U+FFFD;
+      }
+      @font-face {
+        font-family: 'Sans Fallback';
+        src: local('Segoe UI'), local('Roboto'), local('Arial');
+        size-adjust: 101%;
+        ascent-override: 98%;
+        descent-override: 24%;
+        line-gap-override: 0%;
+        unicode-range: U+0000-00FF, U+2000-206F;
+      }
+    </style>
     <link
       rel="icon"
       type="image/svg+xml"

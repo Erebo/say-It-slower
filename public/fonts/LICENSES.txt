@@ -1,0 +1,11 @@
+Self-hosted font licenses for Say It Slower (Latin subsets only)
+
+1. Fraunces (fraunces-latin-300-normal.woff2, fraunces-latin-400-italic.woff2)
+   Copyright 2020 The Fraunces Project Authors (https://github.com/undercasetype/Fraunces)
+   Licensed under the SIL Open Font License, Version 1.1 (https://scripts.sil.org/OFL)
+
+2. Plus Jakarta Sans (plus-jakarta-sans-latin-400-normal.woff2)
+   Copyright 2020 The Plus Jakarta Sans Project Authors (https://github.com/tokotype/PlusJakartaSans)
+   Licensed under the SIL Open Font License, Version 1.1 (https://scripts.sil.org/OFL)
+
+No font requests leave this origin. Full OFL-1.1 license text is available in the upstream source repositories above.

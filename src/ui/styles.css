@@ -5,15 +5,22 @@
 }
 
 :root {
-  --bg-edge: #07090d;
-  --bg-center: #0d1117;
+  --bg-edge: #06080c;
+  --bg-center: #0d1219;
   --text-primary: #eef2f6;
   --text-secondary: #98a2b3;
   --ring-calm: #65e0a5;
   --ring-rushed: #fc9f30;
+  --hairline: rgba(238, 242, 246, 0.12);
+  --space-xs: 8px;
+  --space-sm: 14px;
+  --space-md: 20px;
+  --font-serif:
+    'Fraunces', 'Fraunces Fallback', 'Noto Serif Bengali', Georgia,
+    'Noto Sans Bengali', 'Hind Siliguri', serif;
   --font-sans:
-    ui-sans-serif, system-ui, 'Segoe UI', Roboto, 'Noto Sans Bengali',
-    'Hind Siliguri', sans-serif;
+    'Plus Jakarta Sans', 'Sans Fallback', ui-sans-serif, system-ui, 'Segoe UI',
+    Roboto, 'Noto Sans Bengali', 'Hind Siliguri', sans-serif;
 }
 
 *,
@@ -27,33 +34,100 @@ body {
   margin: 0;
   min-height: 100%;
   background: var(--bg-edge)
-    radial-gradient(circle at 50% 48%, var(--bg-center) 0%, var(--bg-edge) 76%);
+    radial-gradient(
+      circle at 50% 48%,
+      var(--bg-center) 0%,
+      var(--bg-edge) 74%
+    );
   color: var(--text-primary);
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
 }
 
 .stage {
+  --intensity: 0;
+  --ring-color: hsl(
+    calc(152 - 118 * var(--intensity)),
+    calc(66% + 31% * var(--intensity)),
+    calc(64% - 5% * var(--intensity))
+  );
+  position: relative;
+  isolation: isolate;
   min-height: 100dvh;
   display: grid;
   grid-template-rows: auto 1fr auto;
-  gap: 8px;
+  gap: var(--space-xs);
   overflow-x: clip;
-  padding: max(14px, env(safe-area-inset-top))
-    max(20px, env(safe-area-inset-right)) max(14px, env(safe-area-inset-bottom))
-    max(20px, env(safe-area-inset-left));
+  padding: max(var(--space-sm), env(safe-area-inset-top))
+    max(var(--space-md), env(safe-area-inset-right))
+    max(var(--space-sm), env(safe-area-inset-bottom))
+    max(var(--space-md), env(safe-area-inset-left));
+  transition: --intensity 500ms ease-out;
+}
+
+/* Subtle room tint (bottom atmospheric wash) + static micro film grain */
+.stage::before,
+.stage::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.stage::before {
+  background: radial-gradient(
+    circle at 50% 48%,
+    color-mix(in srgb, var(--ring-color) 11%, transparent) 0%,
+    transparent 64%
+  );
+  opacity: 0;
+  transition: opacity 550ms ease-out;
+}
+
+.stage[data-running='true']::before {
+  opacity: calc(0.28 + 0.42 * var(--intensity));
+}
+
+.stage::after {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='1' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  background-size: 64px 64px;
+  opacity: 0.04;
+  mix-blend-mode: soft-light;
+}
+
+.top-bar,
+.center-stage,
+.footer {
+  position: relative;
+  z-index: 1;
+}
+
+.top-bar {
+  animation: reveal-fade 420ms ease-out backwards;
 }
 
 .wordmark {
   margin: 0;
-  font-size: clamp(0.8125rem, 1.5vw, 0.9375rem);
-  font-weight: 500;
-  letter-spacing: 0.04em;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--font-sans);
+  font-size: clamp(0.75rem, 1.35vw, 0.875rem);
+  font-weight: 400;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
   color: var(--text-secondary);
 }
 
+.wordmark-glyph,
+.privacy-glyph {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+}
+
 .center-stage {
-  position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -62,27 +136,35 @@ body {
   min-width: 0;
 }
 
+/* Dual overlapping mint & blue-teal aurora blobs */
 .idle-aurora {
   position: absolute;
-  width: min(86vmin, 560px);
-  height: min(86vmin, 560px);
+  width: min(90vmin, 600px);
+  height: min(90vmin, 600px);
   border-radius: 50%;
-  background: radial-gradient(
-    circle at 42% 44%,
-    rgba(101, 224, 165, 0.14) 0%,
-    rgba(101, 224, 165, 0.04) 45%,
-    transparent 72%
-  );
+  background:
+    radial-gradient(
+      circle at 38% 42%,
+      rgba(101, 224, 165, 0.12) 0%,
+      rgba(101, 224, 165, 0.03) 42%,
+      transparent 68%
+    ),
+    radial-gradient(
+      circle at 64% 58%,
+      rgba(86, 178, 212, 0.1) 0%,
+      rgba(86, 178, 212, 0.025) 44%,
+      transparent 70%
+    );
   filter: blur(48px);
   opacity: 0;
   pointer-events: none;
-  transition: opacity 500ms ease-out;
+  transition: opacity 550ms ease-out;
   will-change: transform, opacity;
 }
 
 .stage[data-zone='idle'] .idle-aurora {
   opacity: 0.85;
-  animation: aurora-drift 36s ease-in-out infinite alternate;
+  animation: aurora-drift 38s ease-in-out infinite alternate;
 }
 
 .hook-block {
@@ -108,36 +190,34 @@ body {
 .hook-line,
 .hook-accent {
   margin: 0;
-  max-width: 14ch;
+  max-width: 15ch;
+  font-family: var(--font-serif);
   font-size: clamp(2rem, min(7vw, 6dvh), 4rem);
   line-height: 1.08;
-  letter-spacing: -0.02em;
+  letter-spacing: -0.025em;
   text-wrap: balance;
 }
 
 .hook-line {
   font-weight: 300;
   color: var(--text-primary);
+  animation: reveal-rise 540ms 80ms ease-out backwards;
 }
 
 .hook-accent {
-  font-weight: 500;
+  font-weight: 400;
+  font-style: italic;
   color: var(--ring-calm);
+  animation: reveal-rise 540ms 160ms ease-out backwards;
 }
 
 .pace-ring {
-  --intensity: 0;
   --cal-progress: 0;
   --voice-scale: 1;
   --voice-bloom: 0;
   --voice-opacity: 0;
-  --ring-size: min(72vmin, 52dvh, 460px);
+  --ring-size: min(72vmin, 52dvh, 450px);
   --ring-scale: 1;
-  --ring-color: hsl(
-    calc(152 - 118 * var(--intensity)),
-    calc(66% + 31% * var(--intensity)),
-    calc(64% - 5% * var(--intensity))
-  );
   --active-color: var(--ring-color);
   --bloom-opacity: 0.16;
   position: relative;
@@ -159,6 +239,7 @@ body {
   place-items: center;
   transform: scale(var(--ring-scale));
   transform-origin: 50% 35%;
+  animation: reveal-fade 560ms 240ms ease-out backwards;
   transition:
     --intensity 500ms ease-out,
     transform 400ms ease-out;
@@ -173,13 +254,19 @@ body {
   transition-duration: 150ms;
 }
 
+.pace-ring:active .ring-glass {
+  box-shadow:
+    inset 0 2px 14px rgba(0, 0, 0, 0.68),
+    inset 0 1px 0 rgba(255, 255, 255, 0.04);
+}
+
 .pace-ring:focus:not(:focus-visible) {
   outline: none;
 }
 
 .pace-ring:focus-visible {
   outline: 3px solid var(--text-primary);
-  outline-offset: 8px;
+  outline-offset: 10px;
 }
 
 .ring-visual {
@@ -222,22 +309,70 @@ body {
   will-change: opacity, transform;
 }
 
+/* Inner sapphire glass face with top-left specular catchlight */
+.ring-glass {
+  position: absolute;
+  inset: 7.5%;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle at 30% 24%,
+    rgba(255, 255, 255, 0.06) 0%,
+    rgba(255, 255, 255, 0.015) 36%,
+    rgba(8, 12, 18, 0.56) 76%,
+    rgba(4, 6, 10, 0.8) 100%
+  );
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    inset 0 -10px 24px rgba(0, 0, 0, 0.48);
+  transition: box-shadow 180ms ease-out;
+}
+
 .ring-svg {
+  position: relative;
   width: 100%;
   height: 100%;
   overflow: visible;
 }
 
+.ring-dial,
+.ring-bezel,
+.ring-recess,
 .ring-track,
 .ring-stroke,
+.ring-lead,
 .ring-sheen,
 .ring-orbit {
   fill: none;
 }
 
+/* 60 precision watch dial ticks outside bezel in idle */
+.ring-dial {
+  stroke: var(--text-secondary);
+  stroke-width: 2.5;
+  stroke-dasharray: 0.85 9.255;
+  transform: rotate(-90deg);
+  transform-origin: 100px 100px;
+  opacity: 0.22;
+  transition: opacity 360ms ease-out;
+}
+
+.pace-ring[data-running='true'] .ring-dial {
+  opacity: 0;
+}
+
+.ring-bezel {
+  stroke: var(--hairline);
+  stroke-width: 0.8;
+}
+
+.ring-recess {
+  stroke: rgba(2, 4, 8, 0.65);
+  stroke-width: 9;
+}
+
 .ring-track {
   stroke: rgba(238, 242, 246, 0.08);
-  stroke-width: 2;
+  stroke-width: 1;
 }
 
 .ring-stroke {
@@ -247,11 +382,17 @@ body {
   transition: opacity 400ms ease-out;
 }
 
+.ring-lead {
+  stroke: url(#ring-lead-grad);
+  stroke-width: 5.5;
+  stroke-linecap: round;
+}
+
 .ring-sheen {
   stroke: rgba(238, 242, 246, 0.45);
   stroke-width: 5.5;
   stroke-linecap: round;
-  stroke-dasharray: 54 505;
+  stroke-dasharray: 52 490;
   transform-origin: 100px 100px;
   opacity: 0;
   transition: opacity 400ms ease-out;
@@ -261,7 +402,7 @@ body {
   stroke: var(--ring-calm);
   stroke-width: 6;
   stroke-linecap: round;
-  stroke-dasharray: calc(var(--cal-progress, 0) * 552.92) 560;
+  stroke-dasharray: calc(var(--cal-progress, 0) * 540.35) 548;
   transform: rotate(-90deg);
   transform-origin: 100px 100px;
   opacity: 0;
@@ -340,16 +481,18 @@ body {
   flex-direction: column;
   align-items: center;
   gap: 0.4rem;
-  max-width: 78%;
-  padding: 0 8px;
+  max-width: 76%;
+  padding: 0 var(--space-xs);
   text-align: center;
+  animation: reveal-rise 540ms 320ms ease-out backwards;
 }
 
 .ring-word {
+  font-family: var(--font-serif);
   font-size: clamp(1.5rem, 5vw, 3rem);
   font-weight: 300;
   line-height: 1.12;
-  letter-spacing: 0.015em;
+  letter-spacing: -0.01em;
   color: var(--text-primary);
   text-wrap: balance;
 }
@@ -357,8 +500,17 @@ body {
 .ring-subtitle {
   font-size: clamp(0.875rem, 2.2vw, 1rem);
   line-height: 1.35;
+  letter-spacing: 0.01em;
   color: var(--text-secondary);
   text-wrap: balance;
+}
+
+[data-swap='a'] {
+  animation: copy-in-a 350ms ease-out;
+}
+
+[data-swap='b'] {
+  animation: copy-in-b 350ms ease-out;
 }
 
 .feedback-slot {
@@ -366,6 +518,7 @@ body {
   z-index: 1;
   min-height: 1.4em;
   max-width: 34ch;
+  margin-top: clamp(12px, 2.4dvh, 24px);
   text-align: center;
 }
 
@@ -393,8 +546,11 @@ body {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 4px;
+  gap: 6px;
+  padding-top: 10px;
+  border-top: 1px solid var(--hairline);
   text-align: center;
+  animation: reveal-fade 460ms 420ms ease-out backwards;
 }
 
 .stop-hint,
@@ -402,6 +558,13 @@ body {
   margin: 0;
   color: var(--text-secondary);
   font-size: clamp(0.75rem, 1.8vw, 0.875rem);
+  letter-spacing: 0.02em;
+}
+
+.privacy-line {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
 }
 
 .stop-hint {
@@ -427,7 +590,7 @@ body {
 
 @media (max-height: 460px) {
   .stage {
-    padding-block: 8px;
+    padding-block: var(--space-xs);
     gap: 4px;
   }
   .center-stage {
@@ -442,9 +605,10 @@ body {
   .hook-line,
   .hook-accent {
     max-width: none;
+    font-size: clamp(1.35rem, 6dvh, 2.1rem);
   }
   .pace-ring {
-    --ring-size: min(54dvh, 42vw, 220px);
+    --ring-size: min(52dvh, 42vw, 220px);
   }
   .ring-word {
     font-size: clamp(1.2rem, 5dvh, 1.75rem);
@@ -452,23 +616,36 @@ body {
   .ring-subtitle {
     font-size: clamp(0.75rem, 3.2dvh, 0.9rem);
   }
+  .feedback-slot {
+    margin-top: 6px;
+  }
+  .footer {
+    padding-top: 6px;
+  }
 }
 
 @supports (color: oklch(0.82 0.14 160)) {
   .idle-aurora {
-    background: radial-gradient(
-      circle at 42% 44%,
-      oklch(0.82 0.14 160 / 0.14) 0%,
-      oklch(0.82 0.14 160 / 0.04) 45%,
-      transparent 72%
-    );
+    background:
+      radial-gradient(
+        circle at 38% 42%,
+        oklch(0.82 0.14 160 / 0.12) 0%,
+        oklch(0.82 0.14 160 / 0.03) 42%,
+        transparent 68%
+      ),
+      radial-gradient(
+        circle at 64% 58%,
+        oklch(0.74 0.09 212 / 0.1) 0%,
+        oklch(0.74 0.09 212 / 0.025) 44%,
+        transparent 70%
+      );
   }
   .hook-accent,
   .ring-orbit {
     color: oklch(0.82 0.14 160);
     stroke: oklch(0.82 0.14 160);
   }
-  .pace-ring {
+  .stage {
     --ring-color: oklch(
       calc(0.82 - 0.04 * var(--intensity)) calc(0.14 + 0.02 * var(--intensity))
         calc(160 - 95 * var(--intensity))
@@ -482,6 +659,33 @@ body {
   }
   .error-text {
     color: oklch(0.82 0.14 65);
+  }
+}
+
+@keyframes reveal-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes reveal-rise {
+  from {
+    opacity: 0;
+    transform: translateY(7px);
+  }
+}
+
+@keyframes copy-in-a {
+  from {
+    opacity: 0;
+    transform: translateY(7px);
+  }
+}
+
+@keyframes copy-in-b {
+  from {
+    opacity: 0;
+    transform: translateY(7px);
   }
 }
 
@@ -544,9 +748,11 @@ body {
   .ring-voice {
     transform: none;
   }
+  .stage::before,
   .pace-ring,
   .ring-bloom,
   .ring-stroke,
+  .ring-dial,
   .ring-orbit,
   .stop-hint,
   .idle-aurora {
@@ -561,9 +767,6 @@ body {
   .pace-ring[data-zone='idle'][data-running='true'] .ring-stroke {
     opacity: calc(0.62 + 0.28 * var(--voice-opacity, 0));
   }
-  .ring-orbit {
-    transition: opacity 150ms ease-out;
-  }
   .hook-block {
     transition: opacity 150ms ease-out;
   }
@@ -573,11 +776,21 @@ body {
   .stage[data-hook='true'] .pace-ring {
     transform: scale(1);
   }
+  .top-bar,
+  .hook-line,
+  .hook-accent,
+  .pace-ring,
+  .ring-content,
+  .footer,
   .pace-ring[data-zone] .ring-visual,
-  .pace-ring[data-zone='calibrating'] .ring-orbit,
   .pace-ring[data-zone='idle'] .ring-sheen,
   .stage[data-zone='idle'] .idle-aurora {
     animation: none;
+  }
+  [data-swap='a'],
+  [data-swap='b'] {
+    animation-name: reveal-fade;
+    animation-duration: 150ms;
   }
   .pace-ring[data-zone='idle'] .ring-sheen {
     opacity: 0;
@@ -585,17 +798,25 @@ body {
 }
 
 @media (forced-colors: active) {
+  .stage::before,
+  .stage::after,
   .idle-aurora,
+  .ring-glass,
   .ring-bloom,
+  .ring-lead,
   .ring-sheen {
     display: none;
   }
+  .wordmark,
+  .privacy-line,
   .hook-line {
     color: CanvasText;
   }
   .hook-accent {
     color: Highlight;
   }
+  .ring-bezel,
+  .ring-dial,
   .ring-track {
     stroke: GrayText;
   }
@@ -603,6 +824,9 @@ body {
   .ring-orbit {
     stroke: ButtonText;
     opacity: 1;
+  }
+  .footer {
+    border-top-color: GrayText;
   }
   .pace-ring:focus-visible {
     outline: 3px solid Highlight;

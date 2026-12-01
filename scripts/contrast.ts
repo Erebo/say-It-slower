@@ -89,8 +89,11 @@ function blendOver(
   ];
 }
 
-const bgCenter = hexToRgb('#0d1117');
-const bgEdge = hexToRgb('#07090d');
+const bgCenter = hexToRgb('#0d1219');
+const bgEdge = hexToRgb('#06080c');
+const grainPeak = blendOver([255, 255, 255], 0.04, bgCenter);
+const warmTintBg = blendOver(oklchToSrgb(0.78, 0.16, 65), 0.077, grainPeak);
+const glassTopBg = blendOver([255, 255, 255], 0.06, warmTintBg);
 const primary = hexToRgb('#eef2f6');
 const secondary = hexToRgb('#98a2b3');
 
@@ -101,9 +104,9 @@ const checks: Array<{
   target: number;
 }> = [
   {
-    name: 'Primary text (#eef2f6) on center',
+    name: 'Primary text (#eef2f6) on grained center',
     fg: primary,
-    bg: bgCenter,
+    bg: grainPeak,
     target: 7.0,
   },
   {
@@ -113,45 +116,57 @@ const checks: Array<{
     target: 7.0,
   },
   {
-    name: 'Headline line 1 (#eef2f6) on center',
+    name: 'State word (#eef2f6) on tinted glass peak',
     fg: primary,
-    bg: bgCenter,
+    bg: glassTopBg,
     target: 7.0,
   },
   {
-    name: 'Headline line 2 mint (oklch(0.82 0.14 160)) on center',
+    name: 'Headline line 1 (#eef2f6) on grained center',
+    fg: primary,
+    bg: grainPeak,
+    target: 7.0,
+  },
+  {
+    name: 'Headline italic mint (oklch(0.82 0.14 160)) on grained center',
     fg: oklchToSrgb(0.82, 0.14, 160),
-    bg: bgCenter,
+    bg: grainPeak,
     target: 7.0,
   },
   {
-    name: 'Secondary text (#98a2b3) on center',
+    name: 'Secondary text (#98a2b3) on warm-tinted center',
     fg: secondary,
-    bg: bgCenter,
+    bg: warmTintBg,
     target: 4.5,
   },
   {
-    name: 'Footer text (#98a2b3) on edge',
+    name: 'Ring subtitle (#98a2b3) on tinted glass peak',
+    fg: secondary,
+    bg: glassTopBg,
+    target: 4.5,
+  },
+  {
+    name: 'Wordmark & Footer (#98a2b3) on edge',
     fg: secondary,
     bg: bgEdge,
     target: 4.5,
   },
   {
-    name: 'Hint text (#98a2b3) on center',
+    name: 'Hint text (#98a2b3) on warm-tinted center',
     fg: secondary,
-    bg: bgCenter,
+    bg: warmTintBg,
     target: 4.5,
   },
   {
-    name: 'Error text (oklch(0.82 0.14 65)) on center',
+    name: 'Error text (oklch(0.82 0.14 65)) on grained center',
     fg: oklchToSrgb(0.82, 0.14, 65),
-    bg: bgCenter,
+    bg: grainPeak,
     target: 4.5,
   },
   {
-    name: 'Idle ring (oklch(0.68 0.03 160) @ 0.72) on center',
-    fg: blendOver(oklchToSrgb(0.68, 0.03, 160), 0.72, bgCenter),
-    bg: bgCenter,
+    name: 'Idle ring (oklch(0.68 0.03 160) @ 0.72) on grained center',
+    fg: blendOver(oklchToSrgb(0.68, 0.03, 160), 0.72, grainPeak),
+    bg: grainPeak,
     target: 3.0,
   },
 ];
@@ -161,9 +176,9 @@ for (const intensity of [0, 0.5, 1]) {
   const C = 0.14 + 0.02 * intensity;
   const H = 160 - 95 * intensity;
   checks.push({
-    name: `Ring OKLCH (intensity=${intensity}) on center`,
+    name: `Ring OKLCH (intensity=${intensity}) on warm-tinted center`,
     fg: oklchToSrgb(L, C, H),
-    bg: bgCenter,
+    bg: warmTintBg,
     target: 3.0,
   });
 
@@ -171,9 +186,9 @@ for (const intensity of [0, 0.5, 1]) {
   const hslS = 66 + 31 * intensity;
   const hslL = 64 - 5 * intensity;
   checks.push({
-    name: `Ring HSL fallback (intensity=${intensity}) on center`,
+    name: `Ring HSL fallback (intensity=${intensity}) on warm-tinted center`,
     fg: hslToSrgb(hslH, hslS, hslL),
-    bg: bgCenter,
+    bg: warmTintBg,
     target: 3.0,
   });
 }

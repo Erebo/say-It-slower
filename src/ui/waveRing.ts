@@ -270,14 +270,14 @@ export function createWaveRing(options: WaveRingOptions): WaveRingController {
     ctx.clearRect(0, 0, cssSizePx, cssSizePx);
 
     const half = cssSizePx * 0.5;
-    const innerR = half * 0.755;
-    const baseLen = Math.max(2, half * 0.014);
-    const ambientSpan = half * 0.055;
-    const speechSpan = half * 0.205;
+    const innerR = half * 0.775;
+    const baseLen = Math.max(2, half * 0.011);
+    const ambientSpan = half * 0.04;
+    const speechSpan = half * 0.145;
     const breathPhase = Math.sin(nowMs * 0.0022) * 0.5 + 0.5;
 
     ctx.lineCap = 'round';
-    ctx.lineWidth = Math.max(1.5, cssSizePx * 0.0055);
+    ctx.lineWidth = Math.max(1.5, cssSizePx * 0.005);
     ctx.strokeStyle = cachedStrokeColor;
 
     const step = TWO_PI / WAVE_TICK_COUNT;
